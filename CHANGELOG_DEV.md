@@ -1,3 +1,10 @@
+## 0.9.1-dev.0.0.3 (2026-12-02 10:41)
+
+### Types
+
+#### OTHER
+- Removed the types and fields the backend now hides from clients (error, processing settings, scenario, changed-entity, entity-protection and user-defined-table entities, the cast skill and office-location connections, and internal settings fields); added chargeable to ScopeStatusEntity and ScopeItemVersionSettings
+
 ## 0.9.1-dev.0.0.2 (2026-11-27 09:14)
 
 ### Types
