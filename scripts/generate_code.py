@@ -61,7 +61,6 @@ def main() -> int:
         "--",
         "--language",
         "python",
-        "--exclude-system-types",
         "--api",
         "--entity-base",
         # Relative import: EntityBase is generated at

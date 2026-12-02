@@ -98,17 +98,6 @@ The access a user has on an event calendar.
 | `ManageUsers` | The user can update calendar membership data. |
 | `ManageCalendar` | The user can manage the calendar itself. |
 
-### `ChangedEntityStatus` (`Enum`)
-
-The status of a changed entity.
-
-| Member | Description |
-| ------ | ----------- |
-| `Unknown` | Unknown status. |
-| `Created` | Entity was created. |
-| `Updated` | Entity was updated. |
-| `Deleted` | Entity was deleted. |
-
 ### `CompressionMethod` (`Enum`)
 
 The compression codec a [CompressedProperty] value is written with. Each member maps to a header token in ``PropertyCompression``, the only place that knows the tokens.
@@ -567,39 +556,6 @@ The status of a request.
 | `Cancelled` | Request has been cancelled. |
 | `Resubmitted` | Request has been resubmitted. A request that ended ``RequestStatus.Cancelled`` or ``RequestStatus.Failed`` can be moved to this status, which retires it and queues a fresh copy of it as a new ``RequestStatus.Pending`` request. This is a terminal status for the original request - the copy carries the work from here, and nothing moves a request out of it. |
 
-### `ScenarioEventAction` (`Enum`)
-
-Specifies the possible actions that can be performed on a scenario event.
-
-| Member | Description |
-| ------ | ----------- |
-| `Unknown` | Represents an action for a scenario event that is not explicitly defined or recognized. |
-| `Create` | Represents an action to create a new scenario event or related entities. |
-| `Update` | Represents an action to update an existing scenario event, modifying its attributes or related data. |
-| `Delete` | Represents an action to remove or delete entities within a scenario event. |
-
-### `ScenarioServiceTypeEnum` (`Enum`)
-
-Specifies the type of scenario service behavior for data propagation and synchronization.
-
-| Member | Description |
-| ------ | ----------- |
-| `None_` | No scenario service type specified. |
-| `Source` | The service acts as a source of scenario data. |
-| `Propagate` | The service propagates scenario data to downstream services. |
-| `Live` | The service operates on live data. |
-| `LivePropagate` | The service operates on live data and propagates changes to downstream services. |
-
-### `ScenarioStatus` (`Enum`)
-
-The status of a scenario.
-
-| Member | Description |
-| ------ | ----------- |
-| `Creating` | Scenario is being created. |
-| `RequiresPropagation` | Scenario requires propagation. |
-| `UpToDate` | Scenario is up to date. |
-
 ### `ScheduleMode` (`Enum`)
 
 Controls how the scheduler positions tasks within their allowed window for a given scope.
@@ -906,17 +862,6 @@ Types grouped by backend service. Within each service, entities come first, then
 
 #### Entities
 
-##### `ErrorEntity`
-
-Represents an error that has occurred, including details such as message, error code, and stack trace.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `original_tenant_id` | `UUID` | — | Identifies the unique identifier of the tenant associated with the original source of the error. This property is used to trace the origin of the error in multi-tenant environments. |
-| `message` | `str` | `''` | Describes the textual information associated with the error entity. Typically provides a human-readable description or details about the error. |
-| `error_code` | `ErrorCodes` | `ErrorCodes.None_` | Represents the specific code that categorizes the type of error encountered. Used for defining error types in a structured and identifiable manner. |
-| `stack_trace` | `Optional[str]` | `None` | Contains the stack trace information related to the error. Typically used for debugging purposes to trace the sequence of method calls that led to the error, providing insight into its origin and context. |
-
 ##### `RequestEntity`
 
 Represents a request entity in the system.
@@ -945,15 +890,6 @@ Represents a single processing run for an organization. Created when a batch of 
 | `request_ids` | `list[UUID]` | — | Identifiers of the requests/operations in this processing run. For runs created by the main processing pipeline or scenario-request processing these are ``RequestEntity.Id`` values; for runs created by scenario propagation this is a synthetic identifier for the propagation operation with no corresponding ``RequestEntity`` in the database. |
 | `processing_service_data` | `str` | `''` | JSON-serialized dictionary of service name → ``ServiceProcessingInfo`` for the services participating in this processing run. Use ``ProcessingRunEntity.service_data`` for the strongly-typed view. |
 
-##### `ProcessingSettingsEntity`
-
-Per-organisation processing configuration. This is a singleton per tenant: the single instance has both ``EntityBase.id`` and ``EntityBase.scenario_id`` set to ``Guid.Empty`` (it lives outside any scenario). When no row exists for a tenant, the processing run falls back to the property defaults defined here.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `success_snapshots` | `bool` | `False` | Whether processing-succeeded snapshots should be written for this organisation. Defaults to false. |
-| `anonymise_snapshots` | `bool` | `True` | Whether this organisation's processing snapshots (failed and succeeded) are anonymised: every ``AnonymiseInSnapshotsAttribute`` property and user-defined text value replaced by a pseudonym. Defaults to true; turn it off only for development organisations, whose snapshots may then carry the original values. |
-
 ##### `FileEntity`
 
 The record of one stored file. Hub-owned, with no providing service.
@@ -970,11 +906,9 @@ The record of one stored file. Hub-owned, with no providing service.
 | `content_type` | `Optional[str]` | `None` | The content type observed at completion, not the one the client declared. |
 | `size` | `int` | `0` | The size observed at completion, in bytes. |
 | `checksum` | `Optional[str]` | `None` | The checksum observed at completion. |
-| `version_token` | `Optional[str]` | `None` | The provider's version identifier for the verified bytes, when the store advertises version pinning. Unused until versioning is enabled. |
 | `provider` | `str` | `''` | Which store holds this file, for migration and multi-region. |
 | `location` | `Optional[str]` | `None` | The region or location the object lives in. |
 | `container` | `Optional[str]` | `None` | The bucket or container holding the object. |
-| `object_key` | `str` | `''` | The server-derived object key. A client never supplies one, so this can never be used to address something the caller was not granted. |
 
 ##### `FileStatsEntity`
 
@@ -999,94 +933,14 @@ Represents an event log entry created when data is processed.
 | `entity_ids` | `list[UUID]` | — | The IDs of the entities that were affected. |
 | `property_names` | `Optional[list[str]]` | `None` | The names of the properties that were modified (for Update actions). |
 
-##### `ScenarioEntity`
-
-Represents a scenario entity.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `name` | `str` | `''` | The name of the scenario. |
-| `description` | `str` | `''` | The description of the scenario. |
-| `status` | `ScenarioStatus` | `ScenarioStatus.Creating` | The status of the scenario. |
-| `owner_user_id` | `UUID` | — | The user ID of the owner. |
-| `shared_user_ids` | `list[UUID]` | — | List of user IDs that share this scenario. |
-| `parent_id` | `UUID` | — | The parent scenario ID. |
-| `parent` | `Optional[ScenarioEntity]` | `None` | Represents the parent scenario entity linked to this entity. |
-
-##### `ScenarioServiceEntity`
-
-Represents a specialized entity that encompasses the properties and behavior specific to a scenario service within the application context.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `service_name` | `str` | `''` | The name of the service associated with the scenario. |
-| `service_type` | `ScenarioServiceTypeEnum` | `ScenarioServiceTypeEnum.None_` | Specifies the type of the service associated with the scenario. |
-
-##### `ScenarioEventEntity`
-
-Represents an event that is part of a scenario, providing contextual information for processing and applying actions to entities within a scenario.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `service_name` | `str` | `''` | Represents the name of the service associated with the scenario event. This property is used to store the service type or identifier that is relevant for the context of the event. |
-| `primary_entity_type_name` | `str` | `''` | Represents the type name of the primary entity associated with a scenario event. This property is used to identify the main entity that the event refers to, often enabling precise filtering and categorization of scenario events. |
-| `entity_type_name` | `str` | `''` | Represents the type or category of an entity associated with a scenario event. This property is used to identify and group entities by their classifications within the context of scenario processing. |
-| `user_id` | `UUID` | — | Specifies the unique identifier of the user associated with the scenario event. This property is used to track the user responsible for the event or associated with it, enabling audit trails and contextual processing of events. |
-| `is_connection` | `bool` | `False` | Indicates whether the event is related to a connection operation. This property is used to identify if the scenario event is associated with connecting or linking entities within the scenario. |
-| `action` | `ScenarioEventAction` | `ScenarioEventAction.Unknown` | Specifies the action to be applied to an entity within the context of a scenario event. This property identifies the type of operation (e.g., create, update, delete) associated with the event. |
-| `data` | `str` | `''` | Stores serialized JSON data representing a collection of entities or other relevant information for processing in a scenario event. |
-
-##### `ChangedEntity`
-
-Represents a changed entity in the system.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `primary_entity_type_name` | `str` | `''` | The primary entity type name. |
-| `entity_type_name` | `str` | `''` | The entity type name. |
-| `is_connection` | `bool` | `False` | Whether this is a connection. |
-| `from_id` | `UUID` | — | The from ID (for connections). |
-| `to_id` | `UUID` | — | The to ID (for connections). |
-| `entity_data` | `Optional[str]` | `None` | The entity data as JSON. |
-| `status` | `ChangedEntityStatus` | `ChangedEntityStatus.Unknown` | The status of the change. |
-| `updated_properties` | `Optional[list[str]]` | `None` | List of updated property names. |
-| `is_new` | `bool` | `False` | Whether this entity is new. |
-
-##### `EntityProtectionEntity`
-
-Tracks entity protection relationships. When a downstream entity depends on an upstream entity (via a property link or connection), a protection record prevents deletion of the upstream entity unless all downstream dependents are also deleted in the same request, or (for connection-based protections) the protecting connection itself is deleted in the same request.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `upstream_entity_type` | `str` | `''` | The type name of the entity being protected (upstream entity that cannot be deleted). |
-| `upstream_entity_id` | `UUID` | — | The ID of the upstream entity being protected. |
-| `downstream_entity_type` | `str` | `''` | The type name of the downstream entity that depends on the upstream entity. For both property-based and connection-based protections, this is the entity that has the dependency (e.g., "TimeLogEntity", "CastEntity"). |
-| `downstream_entity_id` | `UUID` | — | The ID of the downstream entity. |
-| `protection_source_property` | `Optional[str]` | `None` | For property-based protections: the property name that created this protection (e.g., "UserId"). Null for connection-based protections. |
-| `protection_source_connection_type` | `Optional[str]` | `None` | For connection-based protections: the connection type name (e.g., "CastUserConnection"). Null for property-based protections. |
-| `protection_source_connection_id` | `Optional[UUID]` | `None` | For connection-based protections: the ID of the specific connection instance. Null for property-based protections. |
-| `released_by_request_id` | `Optional[UUID]` | `None` | When non-null, a pending/processing delete request with this id covers the downstream entity (or the source connection), so this record no longer blocks deletion of its upstream entity. Cleared if that request terminally fails; removed with the record when the downstream deletion commits. |
-| `pending_request_id` | `Optional[UUID]` | `None` | When non-null, this is a provisional record: a pending create (or re-linking update) request with this id will establish this protection. It blocks upstream deletion like a real record, but no committed downstream data exists yet. Owned by the hub: a service commit writes the real record beside it and never deletes it (it may belong to a request still queued behind the run), except when the downstream entity or connection itself is deleted. The hub deletes it once its request is terminal - right after the run commit for a completed request, with the rest of its intent cleanup for a failed or cancelled one. |
-
-##### `UserDefinedTableEntity`
-
-One row per sidecar table — a single row for each (organisation, entity type) pair that carries user-defined properties. The row names the sidecar table that holds those properties' values.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `entity_type_name` | `str` | `''` | The name of the entity or connection type the sidecar table sits on top of. |
-| `table_name` | `str` | `''` | What the sidecar table is actually called. |
-
 ##### `UserDefinedPropertyEntity`
 
 One user-defined property definition — a single column on the sidecar table named by the ``UserDefinedTableEntity`` this row points at.
 
 | Field | Type | Default | Description |
 | ----- | ---- | ------- | ----------- |
-| `table_id` | `UUID` | — | The sidecar table this property is a column of. |
 | `entity_type_name` | `str` | `''` | The name of the entity or connection type this property is defined on. |
 | `name` | `str` | `''` | The property's identifier, carrying the reserved prefix that keeps user-defined names disjoint from schema property names. |
-| `name_key` | `str` | `''` | The snake_case normalisation of ``UserDefinedPropertyEntity.name``. |
 | `label` | `str` | `''` | The display text a client shows for this property. |
 | `description` | `Optional[str]` | `None` | Optional longer client-facing text describing what the property is for. |
 | `property_type` | `TypeSchemaPropertyType` | `TypeSchemaPropertyType.Invalid` | The property's declared type, reusing the existing wire enum rather than introducing a second type vocabulary. |
@@ -1141,7 +995,6 @@ Represents an API key entity with business configuration for programmatic access
 | `key` | `Optional[str]` | `None` | The plaintext API key value. Write-only: shown once on creation, never stored. Must be exactly 64 characters with sufficient randomness (>= 16 unique characters). The key is hashed with a random salt and stored on the AuthApiKeyEntity. |
 | `cidr_list` | `list[str]` | — | A list of CIDRs that are allowed to use this API key. An empty list denies all IPs; ``0.0.0.0/0`` must be explicitly added to allow all. |
 | `expiry_instant` | `datetime.datetime` | — | The instant at which this API key expires. |
-| `rate_limit_per_minute` | `int` | `300` | The maximum number of requests per minute allowed for this API key. |
 
 #### Connections
 
@@ -1195,7 +1048,6 @@ An entity that is used to link together all tasks with the same skill requiremen
 
 | Field | Type | Default | Description |
 | ----- | ---- | ------- | ----------- |
-| `cast_key` | `str` | `''` | String created from skill and office location data for easy lookup later. |
 | `specialty_id` | `UUID` | — | The id of the specialty that this Cast is most associated with |
 | `specialty` | `Optional[SpecialtyEntity]` | `None` | A helper property for setting the ``CastEntity.specialty_id`` property. |
 
@@ -1217,28 +1069,6 @@ Represents a connection between a cast and a user with additional properties to 
 Represents a connection between a ``CastEntity`` and a ``TaskEntity`` in the context of casting service operations and task management. This type is calculated by the backend and is read-only: create/update/delete requests are rejected.
 
 _No type-specific fields beyond the common base fields._
-
-##### `CastSkillConnection`
-
-Represents a specific connection between a cast entity and a skill entity with task-related functionality. Inherits from ``GenericTaskSkillConnection``. This type is calculated by the backend and is read-only: create/update/delete requests are rejected.
-
-_Extends:_ `GenericTaskSkillConnection_1`
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `context_ids` | `list[UUID]` | — | List of context-skill Guid |
-| `contexts` | `Optional[list[SkillEntity]]` | `None` | Set ContextIds property by passing in context Entities for type-safety. |
-| `min_skill_level` | `int` | `0` | The minimum skill level required for the task. |
-| `max_skill_level` | `int` | `0` | The maximum skill level allowed for the task. |
-| `primary_skill` | `bool` | — | Is this the primary skill used for the task? Used to determine what skills are being fed back on by the machine learning system. |
-
-##### `CastOfficeLocationConnection`
-
-Represents the relationship between a cast entity and an office location entity. ``CastOfficeLocationConnection.priority_order`` ranks the office among the cast's offices. This type is calculated by the backend and is read-only: create/update/delete requests are rejected.
-
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `priority_order` | `int` | `0` | The rank of this office among the offices the cast's tasks can be assigned to. **Lower is higher priority**: the office with the smallest ``PriorityOrder`` is preferred, and offices sharing the smallest value are equally preferred. |
 
 ### Currency Service
 
@@ -1464,10 +1294,6 @@ Per-tenant file settings. A singleton keyed on ``EntityBase.id`` of ``Guid.Empty
 | Field | Type | Default | Description |
 | ----- | ---- | ------- | ----------- |
 | `quota_bytes` | `int` | `0` | The tenant's total byte allowance across all files. |
-| `unreferenced_retention` | `Optional[datetime.timedelta]` | `None` | How long to keep a file that nothing currently links to. Null keeps them indefinitely. |
-| `max_files_per_link` | `Optional[int]` | `None` | How many files to keep per link slot, oldest deleted first. Null is unlimited. |
-| `max_pending_bytes` | `Optional[int]` | `None` | The ceiling on bytes held by uploads that have not completed. Null derives it. |
-| `max_pending_uploads_per_user` | `int` | `5` | The ceiling on concurrent incomplete uploads per user. |
 
 ### Generic
 
@@ -2013,9 +1839,6 @@ Represents the settings for a schedule within the scheduling service.
 | `task_priority_siblings_scheduled_score_weight_multiplier` | `float` | `1` | Multiplier applied to the task-priority SiblingsScheduledScore weight from ``SchedulePrioritySettings``. ``1.0`` leaves the default unchanged; ``0.0`` disables the component; values above ``1.0`` amplify it. |
 | `task_priority_window_order_weight_multiplier` | `float` | `1` | Multiplier applied to the task-priority PreviousScheduleOrderInMaintainWindow weight from ``SchedulePrioritySettings``. ``1.0`` leaves the default unchanged; ``0.0`` disables the in-window task-ordering boost; values above ``1.0`` amplify it. See the maintain-schedule feature for context. |
 | `priority_milestone_weight_multiplier` | `float` | `1` | Multiplier applied to the priority-milestone weight from ``SchedulePrioritySettings`` (``SpringLayout.PriorityMilestone.Weight``), which sets how hard a Priority milestone front-loads its upstream tasks. ``1.0`` leaves the default unchanged; ``0.0`` disables Priority milestones' pull; values above ``1.0`` amplify it. Does not affect Fixed milestones the scheduler demotes to Priority for a run. |
-| `max_event_repeat` | `datetime.timedelta` | — | Maximum horizon past ``CurrentInstant`` for which recurring events are materialised. Occurrences whose target start is beyond this horizon are not scheduled until a later run when ``CurrentInstant`` has advanced. Default: 365 days. |
-| `initial_repeating_event_alignment_lookahead` | `int` | `4` | Number of leading occurrences across which the planner attempts to align a recurring event's time-within-period. Until this many anchors have been persisted, the planner uses a lookahead pass to pick a single target time-within-period that the most of the first N occurrences can land at simultaneously. From the (N+1)th anchor onward, the mode-of-history calculation drives the target instead. Default: 4. |
-| `event_history_sample_size` | `int` | `20` | Number of historical occurrences of a recurring event the planner looks back over. It bounds two things at once: - the history sample fed to the mode-of-history offset calculation — the newest N started anchors (plus any placements made earlier in the same pass) decide the time-within-period that future occurrences are aligned to, so recent cadence outweighs year-old placements; - the occurrence walk-back on an ordinary (non-repair) pass — enumeration starts no earlier than the target of the Nth-newest started anchor, so retained history is not re-walked every cycle. Holes older than that are back-filled only on an operator ``FullSchedule`` pass. Both arms are additionally clamped by ``MaxEventRepeat``. Default: 20. |
 
 ##### `ScheduleScopeSettingsEntity`
 
@@ -2023,7 +1846,6 @@ Represents schedule settings that can be global or could be overridden at a scop
 
 | Field | Type | Default | Description |
 | ----- | ---- | ------- | ----------- |
-| `duration_rounding_thresholds` | `list[datetime.timedelta]` | — | Defines the thresholds used for rounding durations in the schedule. |
 | `mode` | `ScheduleMode` | `ScheduleMode.FrontLoad` | How the scheduler positions tasks within their allowed window for this scope. Different scopes may use different modes. Defaults to ``ScheduleMode.FrontLoad``. |
 | `near_buffer_distance` | `datetime.timedelta` | — | Represents the distance from the current time for the near buffer proportions. |
 | `near_buffer_min_proportion` | `float` | `0` | The minimum proportion of a task's duration that should be used as buffer at the near distance. |
@@ -2033,7 +1855,6 @@ Represents schedule settings that can be global or could be overridden at a scop
 | `far_buffer_min_proportion` | `float` | `0.05` | The minimum proportion of a task's duration that should be used as buffer at the far distance. |
 | `far_buffer_initial_proportion` | `float` | `0.1` | The initial proportion of a task's duration that should be used as buffer at the far distance. |
 | `far_buffer_max_proportion` | `float` | `0.15` | The maximum proportion of a task's duration that should be used as buffer at the far distance. |
-| `max_review_event_search_distance` | `datetime.timedelta` | — | How far ahead the scheduler searches for a review-event occurrence when automatically linking a task that needs review. The search window is ``[searchStart, searchStart + MaxReviewEventSearchDistance]``, where ``searchStart`` is the later of the task's processing end and the current instant. Tasks with no matching occurrence inside the window are not linked (threshold-miss behaviour is decided by the scheduler). |
 | `user_priority_reference_cost_weight_multiplier` | `float` | `1` | Multiplier applied to the user-selection ReferenceCost priority weight from ``SchedulePrioritySettings`` for tasks in this scope. ``1.0`` leaves the default unchanged; ``0.0`` disables the component; values above ``1.0`` amplify it. |
 | `user_priority_actual_user_weight_multiplier` | `float` | `1` | Multiplier applied to the user-selection ActualUser priority weight from ``SchedulePrioritySettings`` for tasks in this scope. ``1.0`` leaves the default unchanged; ``0.0`` disables the component; values above ``1.0`` amplify it. |
 | `user_priority_user_last_worked_on_task_weight_multiplier` | `float` | `1` | Multiplier applied to the user-selection UserLastWorkedOnTask priority weight from ``SchedulePrioritySettings`` for tasks in this scope. ``1.0`` leaves the default unchanged; ``0.0`` disables the component; values above ``1.0`` amplify it. |
@@ -2339,7 +2160,8 @@ Represents a status that can be assigned to a scope or scope item.
 | `name` | `str` | `''` | The name of this status. |
 | `description` | `str` | `''` | A description of this status. |
 | `schedule` | `bool` | `True` | Whether entities with this status should be included in scheduling. |
-| `costs` | `bool` | `True` | Whether entities with this status should be included in cost calculations. |
+| `costs` | `bool` | `True` | Whether entities with this status should be included in estimated cost calculations. |
+| `chargeable` | `bool` | `True` | Whether entities with this status should be included in chargeable calculations. |
 | `priority_multiplier` | `float` | `1` | A multiplier applied to the priority of entities with this status. |
 
 #### Connections
@@ -2618,7 +2440,6 @@ _Extends:_ `ReferenceEntityBase`
 | `parent_ids` | `list[UUID]` | — | The ids of this level's parent levels, in order. The order is semantic: rollup-config inheritance walks the *first* parent at each step; the remaining entries are topology only. |
 | `parents` | `Optional[list[TaskGroupLevelEntity]]` | `None` | Represents the parent levels of this level. Assigning values to this property populates the associated ``TaskGroupLevelEntity.parent_ids`` property with the corresponding identifiers, in the given order. |
 | `actual_status_rollup_rules_data` | `Optional[str]` | `None` | JSON-serialized ``TaskGroupLevelEntity.actual_status_rollup_rules`` for this level, copied from the backing ``ScopeGroupLevelEntity`` (or its mode-matched template for built-in levels) during population. Null means the level inherits the nearest ancestor level's config (walking ``TaskGroupLevelEntity.parent_ids``[0]), or the built-in default when no ancestor defines one. |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this task group level during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
 
 ##### `TaskMilestoneEntity`
 
@@ -2638,7 +2459,6 @@ _Extends:_ `ReferenceEntityBase`
 | `instant` | `Optional[datetime.datetime]` | `None` | The moment in time this milestone is due. If the Instant is null, the milestone is flexible and can be moved |
 | `direction` | `TaskMilestoneDirectionEnum` | `TaskMilestoneDirectionEnum.EndBefore` | Should tasks start after this milestone, or end before it? |
 | `warnings_data` | `Optional[str]` | `None` | JSON-serialized list of warnings raised while processing this milestone - each is a ``TaskMilestoneWarning`` describing an issue, such as an assignment that attached to no tasks. Null when there are no warnings. |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this task milestone during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
 
 ##### `TaskGroupEntity`
 
@@ -2656,7 +2476,6 @@ _Extends:_ `ReferenceEntityBase`
 | `context_type` | `str` | `''` | Represents the type of the context associated with the TaskGroupEntity. This property is automatically set when an associated context entity is assigned, capturing the type name of the related entity. |
 | `context_id` | `UUID` | — | Represents the unique identifier for the associated context entity linked to this TaskGroupEntity. |
 | `context` | `Optional[Union[ScopeEntity, ScopeItemEntity]]` | `None` | Represents the context related to the TaskGroupEntity. When set, it assigns the context type and context identifier based on the provided entity instance. |
-| `context_key` | `str` | `''` | Represents a unique key or identifier that provides additional context for a TaskGroupEntity within a specific application domain or workflow. |
 | `group_level_id` | `UUID` | — | Represents the identifier of the associated TaskGroupLevelEntity, linking a task group to its corresponding hierarchical structure or level metadata. |
 | `group_level` | `Optional[TaskGroupLevelEntity]` | `None` | Represents the associated level of the group, linking to a corresponding TaskGroupLevelEntity instance and setting its identifier as a reference. |
 | `parent_group_level_ids` | `list[UUID]` | — | Represents the ids of the parent group levels associated with the current task group entity. |
@@ -2665,7 +2484,6 @@ _Extends:_ `ReferenceEntityBase`
 | `child_group_levels` | `Optional[list[TaskGroupLevelEntity]]` | `None` | Represents the child group levels associated with the current task group entity. |
 | `ancestor_group_ids` | `list[UUID]` | — | Identifies the IDs of all ancestor task groups in the hierarchy that are related to this instance of ``TaskGroupEntity``. |
 | `ancestor_groups` | `Optional[list[TaskGroupEntity]]` | `None` | Contains the collection of ancestor task groups that are hierarchically above the current task group. This property is used to establish relationships between task groups in a hierarchical structure, identifying all ancestor groups for the current entity. |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this task group during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
 
 ##### `TaskEntity`
 
@@ -2695,7 +2513,6 @@ _Extends:_ `ReferenceEntityBase`
 | `currency` | `Optional[CurrencyEntity]` | `None` | A helper method for setting the CurrencyId property. Pass in a CurrencyEntity type. |
 | `specialty_id` | `UUID` | — | The specialty this task falls under. Populated by TaskScopeModule from the owning ``ScopeTaskTypeEntity`` for a generated task, or supplied directly for a manually created task — deliberately not a calculated property, for the same reason as ``TaskEntity.deliverables``. |
 | `specialty` | `Optional[SpecialtyEntity]` | `None` | A helper method for setting the SpecialtyId property. Pass in a SpecialtyEntity type. |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this task during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
 | `orphaned` | `bool` | `False` | True when this task's scope configuration no longer requires it and the task is preserved only because TimeLogs protect it from deletion. Orphaned tasks are excluded from casting and scheduling, and are deleted once their protection is gone. |
 
 #### Connections
@@ -2704,33 +2521,25 @@ _Extends:_ `ReferenceEntityBase`
 
 Represents a connection that defines a dependency relationship between two task entities.
 
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this dependency during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
+_No type-specific fields beyond the common base fields._
 
 ##### `TaskGroupConnection`
 
 Represents a connection between a task entity and a task group entity. This class is a specialization of ``EntityConnection`` to handle connections specifically between ``TaskEntity`` and ``TaskGroupEntity``. Implements the ``IEquatable`` interface for equality checks.
 
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this group membership during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
+_No type-specific fields beyond the common base fields._
 
 ##### `TaskGroupParentConnection`
 
 Represents a connection between a task group entity and its parent task group entity.
 
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this group parent link during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
+_No type-specific fields beyond the common base fields._
 
 ##### `TaskMilestoneConnection`
 
 Represents a connection between a TaskEntity and a TaskMilestoneEntity. Used to define and manage the association between tasks and their respective milestones. This class extends from the EntityConnection generic base class and implements equality checks.
 
-| Field | Type | Default | Description |
-| ----- | ---- | ------- | ----------- |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this milestone link during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
+_No type-specific fields beyond the common base fields._
 
 ##### `TaskSkillConnection`
 
@@ -2745,7 +2554,6 @@ _Extends:_ `GenericTaskSkillConnection_1`
 | `min_skill_level` | `int` | `0` | The minimum skill level required for the task. |
 | `max_skill_level` | `int` | `0` | The maximum skill level allowed for the task. |
 | `primary_skill` | `bool` | — | Is this the primary skill used for the task? Used to determine what skills are being fed back on by the machine learning system. |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this skill requirement during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
 
 ##### `TaskOfficeLocationConnection`
 
@@ -2754,7 +2562,6 @@ Represents a connection between a task and an office location within the system,
 | Field | Type | Default | Description |
 | ----- | ---- | ------- | ----------- |
 | `priority_order` | `int` | `1` | The rank of this office among the offices the task can be assigned to. **Lower is higher priority**: the office with the smallest ``PriorityOrder`` is preferred, and offices sharing the smallest value are equally preferred. |
-| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this office location link during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
 
 ### Task Status Service
 

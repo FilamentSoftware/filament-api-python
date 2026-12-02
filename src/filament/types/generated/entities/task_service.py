@@ -48,11 +48,6 @@ class TaskGroupLevelEntity(ReferenceEntityBase):
                                             levels) during population. Null means the level inherits the nearest ancestor level's
                                             config (walking ``TaskGroupLevelEntity.parent_ids``[0]), or the built-in default when no ancestor
                                             defines one.
-    :param auto_generated_by: The name of the task module that generated this task group level during propagation - ``TaskScopeModule`` or
-                              ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data
-                              entry module refuses to create, update or delete anything a module generated, and refuses to set this.
-                              Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never
-                              touches it.
     """
     reference: Optional[ScopeGroupLevelEntity] = field(default=None)
     name: str = field(default='')
@@ -61,7 +56,6 @@ class TaskGroupLevelEntity(ReferenceEntityBase):
     parent_ids: list[UUID] = field(default_factory=list)
     parents: Optional[list[TaskGroupLevelEntity]] = field(default=None)
     actual_status_rollup_rules_data: Optional[str] = field(default=None)
-    auto_generated_by: Optional[str] = field(default=None)
 
 
 @dataclass(kw_only=True)
@@ -86,11 +80,6 @@ class TaskMilestoneEntity(ReferenceEntityBase):
     :param warnings_data: JSON-serialized list of warnings raised while processing this milestone - each is a
                           ``TaskMilestoneWarning`` describing an issue, such as an assignment that
                           attached to no tasks. Null when there are no warnings.
-    :param auto_generated_by: The name of the task module that generated this task milestone during propagation - ``TaskScopeModule`` or
-                              ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data
-                              entry module refuses to create, update or delete anything a module generated, and refuses to set this.
-                              Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never
-                              touches it.
     """
     reference: Optional[ScopeMilestoneEntity] = field(default=None)
     name: str = field(default='')
@@ -100,7 +89,6 @@ class TaskMilestoneEntity(ReferenceEntityBase):
     instant: Optional[datetime.datetime] = field(default=None)
     direction: TaskMilestoneDirectionEnum = field(default=TaskMilestoneDirectionEnum.EndBefore)
     warnings_data: Optional[str] = field(default=None)
-    auto_generated_by: Optional[str] = field(default=None)
 
 
 @dataclass(kw_only=True)
@@ -121,8 +109,6 @@ class TaskGroupEntity(ReferenceEntityBase):
     :param context: Represents the context related to the TaskGroupEntity. When set,
                     it assigns the context type and context identifier based on the
                     provided entity instance.
-    :param context_key: Represents a unique key or identifier that provides additional context
-                        for a TaskGroupEntity within a specific application domain or workflow.
     :param group_level_id: Represents the identifier of the associated TaskGroupLevelEntity,
                            linking a task group to its corresponding hierarchical structure or level metadata.
     :param group_level: Represents the associated level of the group, linking to a corresponding
@@ -136,11 +122,6 @@ class TaskGroupEntity(ReferenceEntityBase):
     :param ancestor_groups: Contains the collection of ancestor task groups that are hierarchically above the current task group.
                             This property is used to establish relationships between task groups in a hierarchical structure,
                             identifying all ancestor groups for the current entity.
-    :param auto_generated_by: The name of the task module that generated this task group during propagation - ``TaskScopeModule`` or
-                              ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data
-                              entry module refuses to create, update or delete anything a module generated, and refuses to set this.
-                              Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never
-                              touches it.
     """
     reference: Optional[Union[ScopeEntity, ScopeGroupEntity, ScopeItemEntity, ScopeTaskTypeEntity, SpecialtyEntity]] = field(default=None)
     name: str = field(default='')
@@ -148,7 +129,6 @@ class TaskGroupEntity(ReferenceEntityBase):
     context_type: str = field(default='')
     context_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
     context: Optional[Union[ScopeEntity, ScopeItemEntity]] = field(default=None)
-    context_key: str = field(default='')
     group_level_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
     group_level: Optional[TaskGroupLevelEntity] = field(default=None)
     parent_group_level_ids: list[UUID] = field(default_factory=list)
@@ -157,7 +137,6 @@ class TaskGroupEntity(ReferenceEntityBase):
     child_group_levels: Optional[list[TaskGroupLevelEntity]] = field(default=None)
     ancestor_group_ids: list[UUID] = field(default_factory=list)
     ancestor_groups: Optional[list[TaskGroupEntity]] = field(default=None)
-    auto_generated_by: Optional[str] = field(default=None)
 
 
 @dataclass(kw_only=True)
@@ -202,11 +181,6 @@ class TaskEntity(ReferenceEntityBase):
                          created task — deliberately not a calculated property, for the same reason as
                          ``TaskEntity.deliverables``.
     :param specialty: A helper method for setting the SpecialtyId property. Pass in a SpecialtyEntity type.
-    :param auto_generated_by: The name of the task module that generated this task during propagation - ``TaskScopeModule`` or
-                              ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data
-                              entry module refuses to create, update or delete anything a module generated, and refuses to set this.
-                              Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never
-                              touches it.
     :param orphaned: True when this task's scope configuration no longer requires it and the task is
                      preserved only because TimeLogs protect it from deletion. Orphaned tasks are excluded
                      from casting and scheduling, and are deleted once their protection is gone.
@@ -229,5 +203,4 @@ class TaskEntity(ReferenceEntityBase):
     currency: Optional[CurrencyEntity] = field(default=None)
     specialty_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
     specialty: Optional[SpecialtyEntity] = field(default=None)
-    auto_generated_by: Optional[str] = field(default=None)
     orphaned: bool = field(default=False)

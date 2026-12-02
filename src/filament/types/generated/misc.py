@@ -291,7 +291,9 @@ class ScopeItemVersionSettings:
     
     :param schema_version: The schema version of this record's shape.
     :param scheduled: Whether the item's status scheduled it at capture (its ``Schedule`` gate).
-    :param costed: Whether the item's status counted its costs at capture (its ``Costs`` gate).
+    :param costed: Whether the item's status counted its estimated cost at capture (its ``Costs`` gate).
+    :param chargeable: Whether the item's status counted its chargeable amount at capture (its ``Chargeable`` gate). False on a
+                       record captured before the gate existed, whatever the item's status was; nothing reads it back.
     :param item: The item, with its own link columns blanked: a version does not record its own link.
     :param dependencies: The item's dependencies on other items (outbound only).
     :param groups: The item's group memberships.
@@ -305,6 +307,7 @@ class ScopeItemVersionSettings:
     schema_version: int = field(default=1)
     scheduled: bool = field(default=False)
     costed: bool = field(default=False)
+    chargeable: bool = field(default=False)
     item: Optional[ScopeItemEntity] = field(default=None)
     dependencies: list[ScopeItemDependencyConnection] = field(default_factory=list)
     groups: list[ScopeItemGroupConnection] = field(default_factory=list)
