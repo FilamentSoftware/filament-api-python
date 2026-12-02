@@ -19,10 +19,8 @@ class CastEntity(Entity):
     An entity that is used to link together all tasks with the same skill requirements, and allows
     all users who can work on these tasks to be linked to a single place. This type is calculated by the backend and is read-only: create/update/delete requests are rejected.
     
-    :param cast_key: String created from skill and office location data for easy lookup later.
     :param specialty_id: The id of the specialty that this Cast is most associated with
     :param specialty: A helper property for setting the ``CastEntity.specialty_id`` property.
     """
-    cast_key: str = field(default='')
     specialty_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
     specialty: Optional[SpecialtyEntity] = field(default=None)

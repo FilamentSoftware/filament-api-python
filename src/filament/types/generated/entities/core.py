@@ -8,46 +8,16 @@ from typing import Optional
 from uuid_utils import UUID, uuid7
 
 from ..base.base import Entity
-from ..enums import ChangedEntityStatus, DataRequestAction, ErrorCodes, FileState, ProcessingRunStatus, RequestStatus, ScenarioEventAction, ScenarioServiceTypeEnum, ScenarioStatus, TypeSchemaPropertyType, UserDefinedPropertyStatus
+from ..enums import DataRequestAction, FileState, ProcessingRunStatus, RequestStatus, TypeSchemaPropertyType, UserDefinedPropertyStatus
 
 __all__ = [
-    "ErrorEntity",
     "RequestEntity",
     "ProcessingRunEntity",
-    "ProcessingSettingsEntity",
     "FileEntity",
     "FileStatsEntity",
     "EventLogEntity",
-    "ScenarioEntity",
-    "ScenarioServiceEntity",
-    "ScenarioEventEntity",
-    "ChangedEntity",
-    "EntityProtectionEntity",
-    "UserDefinedTableEntity",
     "UserDefinedPropertyEntity",
 ]
-
-@dataclass(kw_only=True)
-class ErrorEntity(Entity):
-    """
-    Represents an error that has occurred, including details such as message, error code, and stack trace.
-    
-    :param original_tenant_id: Identifies the unique identifier of the tenant associated with the original source
-                               of the error. This property is used to trace the origin of the error
-                               in multi-tenant environments.
-    :param message: Describes the textual information associated with the error entity.
-                    Typically provides a human-readable description or details about the error.
-    :param error_code: Represents the specific code that categorizes the type of error encountered.
-                       Used for defining error types in a structured and identifiable manner.
-    :param stack_trace: Contains the stack trace information related to the error.
-                        Typically used for debugging purposes to trace the sequence of method calls
-                        that led to the error, providing insight into its origin and context.
-    """
-    original_tenant_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    message: str = field(default='')
-    error_code: ErrorCodes = field(default=ErrorCodes.None_)
-    stack_trace: Optional[str] = field(default=None)
-
 
 @dataclass(kw_only=True)
 class RequestEntity(Entity):
@@ -109,25 +79,6 @@ class ProcessingRunEntity(Entity):
 
 
 @dataclass(kw_only=True)
-class ProcessingSettingsEntity(Entity):
-    """
-    Per-organisation processing configuration. This is a singleton per tenant: the single
-    instance has both ``EntityBase.id`` and ``EntityBase.scenario_id`` set to
-    ``Guid.Empty`` (it lives outside any scenario). When no row exists for a tenant,
-    the processing run falls back to the property defaults defined here.
-    
-    :param success_snapshots: Whether processing-succeeded snapshots should be written for this organisation.
-                              Defaults to false.
-    :param anonymise_snapshots: Whether this organisation's processing snapshots (failed and succeeded) are anonymised: every
-                                ``AnonymiseInSnapshotsAttribute`` property and user-defined
-                                text value replaced by a pseudonym. Defaults to true; turn it off only for development organisations,
-                                whose snapshots may then carry the original values.
-    """
-    success_snapshots: bool = field(default=False)
-    anonymise_snapshots: bool = field(default=True)
-
-
-@dataclass(kw_only=True)
 class FileEntity(Entity):
     """
     The record of one stored file. Hub-owned, with no providing service.
@@ -143,13 +94,9 @@ class FileEntity(Entity):
     :param content_type: The content type observed at completion, not the one the client declared.
     :param size: The size observed at completion, in bytes.
     :param checksum: The checksum observed at completion.
-    :param version_token: The provider's version identifier for the verified bytes, when the store advertises version
-                          pinning. Unused until versioning is enabled.
     :param provider: Which store holds this file, for migration and multi-region.
     :param location: The region or location the object lives in.
     :param container: The bucket or container holding the object.
-    :param object_key: The server-derived object key. A client never supplies one, so this can never be used to
-                       address something the caller was not granted.
     """
     name: str = field(default='')
     description: Optional[str] = field(default=None)
@@ -161,11 +108,9 @@ class FileEntity(Entity):
     content_type: Optional[str] = field(default=None)
     size: int = field(default=0)
     checksum: Optional[str] = field(default=None)
-    version_token: Optional[str] = field(default=None)
     provider: str = field(default='')
     location: Optional[str] = field(default=None)
     container: Optional[str] = field(default=None)
-    object_key: str = field(default='')
 
 
 @dataclass(kw_only=True)
@@ -205,169 +150,14 @@ class EventLogEntity(Entity):
 
 
 @dataclass(kw_only=True)
-class ScenarioEntity(Entity):
-    """
-    Represents a scenario entity.
-    
-    :param name: The name of the scenario.
-    :param description: The description of the scenario.
-    :param status: The status of the scenario.
-    :param owner_user_id: The user ID of the owner.
-    :param shared_user_ids: List of user IDs that share this scenario.
-    :param parent_id: The parent scenario ID.
-    :param parent: Represents the parent scenario entity linked to this entity.
-    """
-    name: str = field(default='')
-    description: str = field(default='')
-    status: ScenarioStatus = field(default=ScenarioStatus.Creating)
-    owner_user_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    shared_user_ids: list[UUID] = field(default_factory=list)
-    parent_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    parent: Optional[ScenarioEntity] = field(default=None)
-
-
-@dataclass(kw_only=True)
-class ScenarioServiceEntity(Entity):
-    """
-    Represents a specialized entity that encompasses the properties and behavior
-    specific to a scenario service within the application context.
-    
-    :param service_name: The name of the service associated with the scenario.
-    :param service_type: Specifies the type of the service associated with the scenario.
-    """
-    service_name: str = field(default='')
-    service_type: ScenarioServiceTypeEnum = field(default=ScenarioServiceTypeEnum.None_)
-
-
-@dataclass(kw_only=True)
-class ScenarioEventEntity(Entity):
-    """
-    Represents an event that is part of a scenario, providing contextual information
-    for processing and applying actions to entities within a scenario.
-    
-    :param service_name: Represents the name of the service associated with the scenario event.
-                         This property is used to store the service type or identifier that is
-                         relevant for the context of the event.
-    :param primary_entity_type_name: Represents the type name of the primary entity associated with a scenario event.
-                                     This property is used to identify the main entity that the event refers to,
-                                     often enabling precise filtering and categorization of scenario events.
-    :param entity_type_name: Represents the type or category of an entity associated with a scenario event.
-                             This property is used to identify and group entities by their classifications
-                             within the context of scenario processing.
-    :param user_id: Specifies the unique identifier of the user associated with the scenario event.
-                    This property is used to track the user responsible for the event or associated with it,
-                    enabling audit trails and contextual processing of events.
-    :param is_connection: Indicates whether the event is related to a connection operation.
-                          This property is used to identify if the scenario event is associated
-                          with connecting or linking entities within the scenario.
-    :param action: Specifies the action to be applied to an entity within the context of a scenario event.
-                   This property identifies the type of operation (e.g., create, update, delete) associated
-                   with the event.
-    :param data: Stores serialized JSON data representing a collection of entities or
-                 other relevant information for processing in a scenario event.
-    """
-    service_name: str = field(default='')
-    primary_entity_type_name: str = field(default='')
-    entity_type_name: str = field(default='')
-    user_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    is_connection: bool = field(default=False)
-    action: ScenarioEventAction = field(default=ScenarioEventAction.Unknown)
-    data: str = field(default='')
-
-
-@dataclass(kw_only=True)
-class ChangedEntity(Entity):
-    """
-    Represents a changed entity in the system.
-    
-    :param primary_entity_type_name: The primary entity type name.
-    :param entity_type_name: The entity type name.
-    :param is_connection: Whether this is a connection.
-    :param from_id: The from ID (for connections).
-    :param to_id: The to ID (for connections).
-    :param entity_data: The entity data as JSON.
-    :param status: The status of the change.
-    :param updated_properties: List of updated property names.
-    :param is_new: Whether this entity is new.
-    """
-    primary_entity_type_name: str = field(default='')
-    entity_type_name: str = field(default='')
-    is_connection: bool = field(default=False)
-    from_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    to_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    entity_data: Optional[str] = field(default=None)
-    status: ChangedEntityStatus = field(default=ChangedEntityStatus.Unknown)
-    updated_properties: Optional[list[str]] = field(default=None)
-    is_new: bool = field(default=False)
-
-
-@dataclass(kw_only=True)
-class EntityProtectionEntity(Entity):
-    """
-    Tracks entity protection relationships. When a downstream entity depends on an upstream entity
-    (via a property link or connection), a protection record prevents deletion of the upstream entity
-    unless all downstream dependents are also deleted in the same request, or (for connection-based
-    protections) the protecting connection itself is deleted in the same request.
-    
-    :param upstream_entity_type: The type name of the entity being protected (upstream entity that cannot be deleted).
-    :param upstream_entity_id: The ID of the upstream entity being protected.
-    :param downstream_entity_type: The type name of the downstream entity that depends on the upstream entity.
-                                   For both property-based and connection-based protections, this is the entity
-                                   that has the dependency (e.g., "TimeLogEntity", "CastEntity").
-    :param downstream_entity_id: The ID of the downstream entity.
-    :param protection_source_property: For property-based protections: the property name that created this protection (e.g., "UserId").
-                                       Null for connection-based protections.
-    :param protection_source_connection_type: For connection-based protections: the connection type name (e.g., "CastUserConnection").
-                                              Null for property-based protections.
-    :param protection_source_connection_id: For connection-based protections: the ID of the specific connection instance.
-                                            Null for property-based protections.
-    :param released_by_request_id: When non-null, a pending/processing delete request with this id covers the downstream
-                                   entity (or the source connection), so this record no longer blocks deletion of its
-                                   upstream entity. Cleared if that request terminally fails; removed with the record when
-                                   the downstream deletion commits.
-    :param pending_request_id: When non-null, this is a provisional record: a pending create (or re-linking update)
-                               request with this id will establish this protection. It blocks upstream deletion like a
-                               real record, but no committed downstream data exists yet. Owned by the hub: a service commit
-                               writes the real record beside it and never deletes it (it may belong to a request still queued
-                               behind the run), except when the downstream entity or connection itself is deleted. The hub
-                               deletes it once its request is terminal - right after the run commit for a completed request,
-                               with the rest of its intent cleanup for a failed or cancelled one.
-    """
-    upstream_entity_type: str = field(default='')
-    upstream_entity_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    downstream_entity_type: str = field(default='')
-    downstream_entity_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
-    protection_source_property: Optional[str] = field(default=None)
-    protection_source_connection_type: Optional[str] = field(default=None)
-    protection_source_connection_id: Optional[UUID] = field(default=None)
-    released_by_request_id: Optional[UUID] = field(default=None)
-    pending_request_id: Optional[UUID] = field(default=None)
-
-
-@dataclass(kw_only=True)
-class UserDefinedTableEntity(Entity):
-    """
-    One row per sidecar table — a single row for each (organisation, entity type) pair that carries user-defined
-    properties. The row names the sidecar table that holds those properties' values.
-    
-    :param entity_type_name: The name of the entity or connection type the sidecar table sits on top of.
-    :param table_name: What the sidecar table is actually called.
-    """
-    entity_type_name: str = field(default='')
-    table_name: str = field(default='')
-
-
-@dataclass(kw_only=True)
 class UserDefinedPropertyEntity(Entity):
     """
     One user-defined property definition — a single column on the sidecar table named by the
     ``UserDefinedTableEntity`` this row points at.
     
-    :param table_id: The sidecar table this property is a column of.
     :param entity_type_name: The name of the entity or connection type this property is defined on.
     :param name: The property's identifier, carrying the reserved prefix that keeps user-defined names disjoint from
                  schema property names.
-    :param name_key: The snake_case normalisation of ``UserDefinedPropertyEntity.name``.
     :param label: The display text a client shows for this property.
     :param description: Optional longer client-facing text describing what the property is for.
     :param property_type: The property's declared type, reusing the existing wire enum rather than introducing a second type
@@ -378,10 +168,8 @@ class UserDefinedPropertyEntity(Entity):
     :param validation: The property's constraints, serialised as JSON.
     :param status: Where the definition is in its lifecycle.
     """
-    table_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
     entity_type_name: str = field(default='')
     name: str = field(default='')
-    name_key: str = field(default='')
     label: str = field(default='')
     description: Optional[str] = field(default=None)
     property_type: TypeSchemaPropertyType = field(default=TypeSchemaPropertyType.Invalid)

@@ -25,10 +25,8 @@ class ApiKeyEntity(Entity):
     :param cidr_list: A list of CIDRs that are allowed to use this API key.
                       An empty list denies all IPs; ``0.0.0.0/0`` must be explicitly added to allow all.
     :param expiry_instant: The instant at which this API key expires.
-    :param rate_limit_per_minute: The maximum number of requests per minute allowed for this API key.
     """
     name: str = field(default='')
     key: Optional[str] = field(default=None, metadata={"write_only": True})
     cidr_list: list[str] = field(default_factory=list)
     expiry_instant: datetime.datetime = field(default_factory=datetime.datetime.now)
-    rate_limit_per_minute: int = field(default=300)

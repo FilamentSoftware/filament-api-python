@@ -60,11 +60,13 @@ class ScopeStatusEntity(Entity):
     :param name: The name of this status.
     :param description: A description of this status.
     :param schedule: Whether entities with this status should be included in scheduling.
-    :param costs: Whether entities with this status should be included in cost calculations.
+    :param costs: Whether entities with this status should be included in estimated cost calculations.
+    :param chargeable: Whether entities with this status should be included in chargeable calculations.
     :param priority_multiplier: A multiplier applied to the priority of entities with this status.
     """
     name: str = field(default='')
     description: str = field(default='')
     schedule: bool = field(default=True)
     costs: bool = field(default=True)
+    chargeable: bool = field(default=True)
     priority_multiplier: float = field(default=1)

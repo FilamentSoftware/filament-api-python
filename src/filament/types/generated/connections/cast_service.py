@@ -4,14 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..base.base import EntityConnection
-from ..connections.generic import GenericTaskSkillConnection_1
-from ..entities.cast_service import CastEntity
 
 __all__ = [
     "CastUserConnection",
     "CastTaskConnection",
-    "CastSkillConnection",
-    "CastOfficeLocationConnection",
 ]
 
 @dataclass(kw_only=True)
@@ -37,24 +33,3 @@ class CastTaskConnection(EntityConnection):
     Represents a connection between a ``CastEntity`` and a ``TaskEntity``
     in the context of casting service operations and task management. This type is calculated by the backend and is read-only: create/update/delete requests are rejected.
     """
-
-
-@dataclass(kw_only=True)
-class CastSkillConnection(GenericTaskSkillConnection_1[CastEntity]):
-    """
-    Represents a specific connection between a cast entity and a skill entity with task-related functionality.
-    Inherits from ``GenericTaskSkillConnection``. This type is calculated by the backend and is read-only: create/update/delete requests are rejected.
-    """
-
-
-@dataclass(kw_only=True)
-class CastOfficeLocationConnection(EntityConnection):
-    """
-    Represents the relationship between a cast entity and an office location entity.
-    ``CastOfficeLocationConnection.priority_order`` ranks the office among the cast's offices. This type is calculated by the backend and is read-only: create/update/delete requests are rejected.
-    
-    :param priority_order: The rank of this office among the offices the cast's tasks can be assigned to. **Lower is higher
-                           priority**: the office with the smallest ``PriorityOrder`` is preferred, and offices sharing
-                           the smallest value are equally preferred.
-    """
-    priority_order: int = field(default=0)

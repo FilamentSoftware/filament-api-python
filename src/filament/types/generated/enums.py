@@ -6,7 +6,6 @@ __all__ = [
     "AvailabilityModeEnum",
     "BlockUserReasonEnum",
     "CalendarUserAccess",
-    "ChangedEntityStatus",
     "CompressionMethod",
     "ContactType",
     "CurrencyStatus",
@@ -45,9 +44,6 @@ __all__ = [
     "RepeatDaysEnum",
     "RepeatModeEnum",
     "RequestStatus",
-    "ScenarioEventAction",
-    "ScenarioServiceTypeEnum",
-    "ScenarioStatus",
     "ScheduleMode",
     "ScheduleSegmentModeEnum",
     "ScopeGroupChildType",
@@ -157,21 +153,6 @@ class CalendarUserAccess(Enum):
     ViewEventDetails = 2
     ManageUsers = 3
     ManageCalendar = 4
-
-
-class ChangedEntityStatus(Enum):
-    """
-    The status of a changed entity.
-    
-    :cvar Unknown: Unknown status.
-    :cvar Created: Entity was created.
-    :cvar Updated: Entity was updated.
-    :cvar Deleted: Entity was deleted.
-    """
-    Unknown = 0
-    Created = 1
-    Updated = 2
-    Deleted = 3
 
 
 class CompressionMethod(Enum):
@@ -900,51 +881,6 @@ class RequestStatus(Enum):
     Failed = 4
     Cancelled = 5
     Resubmitted = 6
-
-
-class ScenarioEventAction(Enum):
-    """
-    Specifies the possible actions that can be performed on a scenario event.
-    
-    :cvar Unknown: Represents an action for a scenario event that is not explicitly defined or recognized.
-    :cvar Create: Represents an action to create a new scenario event or related entities.
-    :cvar Update: Represents an action to update an existing scenario event, modifying its attributes or related data.
-    :cvar Delete: Represents an action to remove or delete entities within a scenario event.
-    """
-    Unknown = 0
-    Create = 1
-    Update = 2
-    Delete = 3
-
-
-class ScenarioServiceTypeEnum(Enum):
-    """
-    Specifies the type of scenario service behavior for data propagation and synchronization.
-    
-    :cvar None_: No scenario service type specified.
-    :cvar Source: The service acts as a source of scenario data.
-    :cvar Propagate: The service propagates scenario data to downstream services.
-    :cvar Live: The service operates on live data.
-    :cvar LivePropagate: The service operates on live data and propagates changes to downstream services.
-    """
-    None_ = 0
-    Source = 1
-    Propagate = 2
-    Live = 3
-    LivePropagate = 4
-
-
-class ScenarioStatus(Enum):
-    """
-    The status of a scenario.
-    
-    :cvar Creating: Scenario is being created.
-    :cvar RequiresPropagation: Scenario requires propagation.
-    :cvar UpToDate: Scenario is up to date.
-    """
-    Creating = 0
-    RequiresPropagation = 1
-    UpToDate = 2
 
 
 class ScheduleMode(Enum):
