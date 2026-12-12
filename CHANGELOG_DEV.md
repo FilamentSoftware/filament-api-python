@@ -1,3 +1,10 @@
+## 0.9.1-dev.0.0.4 (2026-12-12 12:32)
+
+### Types
+
+#### OTHER
+- Added per-task scope statuses (status_id and status on ScopeItemTaskTypeOverrideConnection) and the task status gates captured on ScopeItemVersionSettings
+
 ## 0.9.1-dev.0.0.3 (2026-12-02 10:41)
 
 ### Types
