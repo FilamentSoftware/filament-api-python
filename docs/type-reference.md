@@ -2104,6 +2104,8 @@ _Extends:_ `GenericScopeTaskTypeConnection_2`
 | `scope_template_item_context` | `Optional[ScopeTemplateItemEntity]` | `None` | A helper method for setting the scope id. |
 | `task_combine_key` | `str` | `''` | The key used to combine tasks. |
 | `remove` | `bool` | `False` | Gets a value indicating whether this override removes the task type. |
+| `status_id` | `Optional[UUID]` | `None` | A link to a scope status that applies to this task alone. Null: the task follows its scope item's status. |
+| `status` | `Optional[ScopeStatusEntity]` | `None` | A helper method for setting the StatusId property. |
 
 ##### `ScopeVersionItemVersionConnection`
 

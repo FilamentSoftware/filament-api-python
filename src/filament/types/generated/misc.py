@@ -24,7 +24,7 @@ __all__ = [
     "ExtensionStatusProblem",
     "ExtensionStatusSettingProblem",
     "ExtensionRunResult",
-    "ScopeItemVersionSettings",
+    "ScopeItemVersionTaskStatusGate",
     "ScopeItemTaskTypeDependencyRule",
     "ScopeItemStepTask",
     "ScopeItemTaskKey",
@@ -53,6 +53,7 @@ __all__ = [
     "EntityServiceDataUpdate",
     "ServiceProcessingInfo",
     "ExtensionStatusReport",
+    "ScopeItemVersionSettings",
     "ScopeItemCombinedTaskSet",
     "ScopeItemTaskDependency",
     "ScopeItemTaskTypeCost",
@@ -281,42 +282,17 @@ class ExtensionRunResult:
 
 
 @dataclass(kw_only=True)
-class ScopeItemVersionSettings:
+class ScopeItemVersionTaskStatusGate:
     """
-    The settings record of a scope item version: the rows the scope item service owns for the item, as the entities
-    themselves, plus two scalars describing the item's standing at capture. Each section is a list of real entity or
-    connection objects, written with every schema property and read back with
-    ``EntityBase.specified_properties`` naming what the record carried, so a property added to one of these
-    types later is captured without touching this class, and is left alone by a restore from an older record.
+    What one scope status, named by a task type override of the item, counted when a version was captured.
     
-    :param schema_version: The schema version of this record's shape.
-    :param scheduled: Whether the item's status scheduled it at capture (its ``Schedule`` gate).
-    :param costed: Whether the item's status counted its estimated cost at capture (its ``Costs`` gate).
-    :param chargeable: Whether the item's status counted its chargeable amount at capture (its ``Chargeable`` gate). False on a
-                       record captured before the gate existed, whatever the item's status was; nothing reads it back.
-    :param item: The item, with its own link columns blanked: a version does not record its own link.
-    :param dependencies: The item's dependencies on other items (outbound only).
-    :param groups: The item's group memberships.
-    :param milestones: The item's milestone attachments.
-    :param office_locations: The item's office locations.
-    :param template_items: The item's templates.
-    :param task_type_overrides: The item's task type overrides.
-    :param custom_complexities: The custom complexities the item's overrides reference.
-    :param notes: The item's internal and client notes.
+    :param status_id: The status.
+    :param costs: Whether the status counted estimated cost (its ``Costs`` flag).
+    :param chargeable: Whether the status counted the chargeable amount (its ``Chargeable`` flag).
     """
-    schema_version: int = field(default=1)
-    scheduled: bool = field(default=False)
-    costed: bool = field(default=False)
+    status_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
+    costs: bool = field(default=False)
     chargeable: bool = field(default=False)
-    item: Optional[ScopeItemEntity] = field(default=None)
-    dependencies: list[ScopeItemDependencyConnection] = field(default_factory=list)
-    groups: list[ScopeItemGroupConnection] = field(default_factory=list)
-    milestones: list[ScopeItemMilestoneConnection] = field(default_factory=list)
-    office_locations: list[ScopeItemOfficeLocationConnection] = field(default_factory=list)
-    template_items: list[ScopeItemTemplateItemConnection] = field(default_factory=list)
-    task_type_overrides: list[ScopeItemTaskTypeOverrideConnection] = field(default_factory=list)
-    custom_complexities: list[ScopeItemCustomComplexityEntity] = field(default_factory=list)
-    notes: list[ScopeItemNoteEntity] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)
@@ -825,6 +801,48 @@ class ExtensionStatusReport:
     """
     problems: Optional[list[ExtensionStatusProblem]] = field(default=None)
     settings: Optional[list[ExtensionStatusSettingProblem]] = field(default=None)
+
+
+@dataclass(kw_only=True)
+class ScopeItemVersionSettings:
+    """
+    The settings record of a scope item version: the rows the scope item service owns for the item, as the entities
+    themselves, plus two scalars describing the item's standing at capture. Each section is a list of real entity or
+    connection objects, written with every schema property and read back with
+    ``EntityBase.specified_properties`` naming what the record carried, so a property added to one of these
+    types later is captured without touching this class, and is left alone by a restore from an older record.
+    
+    :param schema_version: The schema version of this record's shape.
+    :param scheduled: Whether the item's status scheduled it at capture (its ``Schedule`` gate).
+    :param costed: Whether the item's status counted its estimated cost at capture (its ``Costs`` gate).
+    :param chargeable: Whether the item's status counted its chargeable amount at capture (its ``Chargeable`` gate). False on a
+                       record captured before the gate existed, whatever the item's status was; nothing reads it back.
+    :param item: The item, with its own link columns blanked: a version does not record its own link.
+    :param dependencies: The item's dependencies on other items (outbound only).
+    :param groups: The item's group memberships.
+    :param milestones: The item's milestone attachments.
+    :param office_locations: The item's office locations.
+    :param template_items: The item's templates.
+    :param task_type_overrides: The item's task type overrides.
+    :param custom_complexities: The custom complexities the item's overrides reference.
+    :param notes: The item's internal and client notes.
+    :param task_status_gates: What each status named by one of the item's task type overrides counted at capture. Empty on a record
+                              captured before task statuses existed; nothing reads it back.
+    """
+    schema_version: int = field(default=1)
+    scheduled: bool = field(default=False)
+    costed: bool = field(default=False)
+    chargeable: bool = field(default=False)
+    item: Optional[ScopeItemEntity] = field(default=None)
+    dependencies: list[ScopeItemDependencyConnection] = field(default_factory=list)
+    groups: list[ScopeItemGroupConnection] = field(default_factory=list)
+    milestones: list[ScopeItemMilestoneConnection] = field(default_factory=list)
+    office_locations: list[ScopeItemOfficeLocationConnection] = field(default_factory=list)
+    template_items: list[ScopeItemTemplateItemConnection] = field(default_factory=list)
+    task_type_overrides: list[ScopeItemTaskTypeOverrideConnection] = field(default_factory=list)
+    custom_complexities: list[ScopeItemCustomComplexityEntity] = field(default_factory=list)
+    notes: list[ScopeItemNoteEntity] = field(default_factory=list)
+    task_status_gates: list[ScopeItemVersionTaskStatusGate] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)

@@ -9,6 +9,7 @@ from uuid_utils import UUID, uuid7
 from ..base.base import EntityConnection
 from ..connections.generic import GenericScopeTaskTypeConnection_2
 from ..entities.scope_item_service import ScopeItemCustomComplexityEntity, ScopeItemEntity
+from ..entities.scope_service import ScopeStatusEntity
 from ..entities.scope_task_type_service import ScopeTaskTypeEntity
 from ..entities.scope_template_item_service import ScopeTemplateItemEntity
 
@@ -104,6 +105,8 @@ class ScopeItemTaskTypeOverrideConnection(GenericScopeTaskTypeConnection_2[Scope
     :param scope_template_item_context: A helper method for setting the scope id.
     :param task_combine_key: The key used to combine tasks.
     :param remove: Gets a value indicating whether this override removes the task type.
+    :param status_id: A link to a scope status that applies to this task alone. Null: the task follows its scope item's status.
+    :param status: A helper method for setting the StatusId property.
     """
     custom_complexity_id: Optional[UUID] = field(default=None)
     name: Optional[str] = field(default=None)
@@ -114,6 +117,8 @@ class ScopeItemTaskTypeOverrideConnection(GenericScopeTaskTypeConnection_2[Scope
     scope_template_item_context: Optional[ScopeTemplateItemEntity] = field(default=None)
     task_combine_key: str = field(default='')
     remove: bool = field(default=False)
+    status_id: Optional[UUID] = field(default=None)
+    status: Optional[ScopeStatusEntity] = field(default=None)
 
 
 @dataclass(kw_only=True)
