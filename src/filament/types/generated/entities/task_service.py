@@ -181,6 +181,11 @@ class TaskEntity(ReferenceEntityBase):
                          created task — deliberately not a calculated property, for the same reason as
                          ``TaskEntity.deliverables``.
     :param specialty: A helper method for setting the SpecialtyId property. Pass in a SpecialtyEntity type.
+    :param auto_generated_by: The name of the task module that generated this task during propagation - ``TaskScopeModule`` or
+                              ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data
+                              entry module refuses to create, update or delete anything a module generated, and refuses to set this.
+                              Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never
+                              touches it.
     :param orphaned: True when this task's scope configuration no longer requires it and the task is
                      preserved only because TimeLogs protect it from deletion. Orphaned tasks are excluded
                      from casting and scheduling, and are deleted once their protection is gone.
@@ -203,4 +208,5 @@ class TaskEntity(ReferenceEntityBase):
     currency: Optional[CurrencyEntity] = field(default=None)
     specialty_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
     specialty: Optional[SpecialtyEntity] = field(default=None)
+    auto_generated_by: Optional[str] = field(default=None)
     orphaned: bool = field(default=False)

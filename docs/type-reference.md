@@ -2515,6 +2515,7 @@ _Extends:_ `ReferenceEntityBase`
 | `currency` | `Optional[CurrencyEntity]` | `None` | A helper method for setting the CurrencyId property. Pass in a CurrencyEntity type. |
 | `specialty_id` | `UUID` | — | The specialty this task falls under. Populated by TaskScopeModule from the owning ``ScopeTaskTypeEntity`` for a generated task, or supplied directly for a manually created task — deliberately not a calculated property, for the same reason as ``TaskEntity.deliverables``. |
 | `specialty` | `Optional[SpecialtyEntity]` | `None` | A helper method for setting the SpecialtyId property. Pass in a SpecialtyEntity type. |
+| `auto_generated_by` | `Optional[str]` | `None` | The name of the task module that generated this task during propagation - ``TaskScopeModule`` or ``TaskNoteModule`` - or null when it was created by hand through data entry. The task service's data entry module refuses to create, update or delete anything a module generated, and refuses to set this. Excluded from equality and from the state's whole-entity update diff, so re-projecting a row never touches it. |
 | `orphaned` | `bool` | `False` | True when this task's scope configuration no longer requires it and the task is preserved only because TimeLogs protect it from deletion. Orphaned tasks are excluded from casting and scheduling, and are deleted once their protection is gone. |
 
 #### Connections
@@ -2732,6 +2733,9 @@ _Extends:_ `GenericUserSkillConnection_1`
 | `context_ids` | `list[UUID]` | — | List of context-skill Guid |
 | `contexts` | `Optional[list[SkillEntity]]` | `None` | Set ContextIds property by passing in context Entities for type-safety. |
 | `level` | `int` | `0` | The level of the user's skill. |
+| `calculated_level` | `Optional[float]` | `None` | The user's level in the skill as an extension calculated it. Null until an extension writes it. |
+| `calculated_level_at` | `Optional[datetime.datetime]` | `None` | When the extension calculated ``UserSkillConnection.calculated_level``. Null until an extension writes it. |
+| `calculated_level_history` | `Optional[dict[str, float]]` | `None` | Earlier values of ``UserSkillConnection.calculated_level``, as the extension recorded them: the level calculated on each date. Each key is a calendar date in ISO form, ``YYYY-MM-DD`` (``2026-12-19``), and its value is the level for that date. Null until an extension writes it. |
 
 ##### `UserPermissionsRoleConnection`
 
