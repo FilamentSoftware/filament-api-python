@@ -1,3 +1,10 @@
+## 0.9.2-dev.0.0.1 (2026-12-19 23:23)
+
+### Types
+
+#### OTHER
+- Added the extension-calculated skill level (calculated_level and calculated_level_at on UserSkillConnection) and auto_generated_by on TaskEntity
+
 ## 0.9.1-dev.0.0.4 (2026-12-12 12:32)
 
 ### Types
