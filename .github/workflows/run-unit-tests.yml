@@ -59,6 +59,9 @@ jobs:
       - name: Run tests
         run: poetry run pytest tests/ --junitxml=test-results.xml -v
 
+      - name: Run skill script tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
       - name: Test Report
         uses: dorny/test-reporter@v2
         if: always()
