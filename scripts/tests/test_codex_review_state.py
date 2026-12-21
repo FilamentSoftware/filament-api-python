@@ -105,6 +105,9 @@ elif "/timeline" in line:
 elif "/reactions" in line:
     for reaction in data["reactions"]:
         print(json.dumps(reaction))
+elif "/reviews" in line:
+    for review in data["reviews"]:
+        print(json.dumps(review))
 elif "/comments" in line:
     for comment in data["comments"]:
         print(json.dumps(comment))
@@ -148,13 +151,40 @@ def comment(login: str, body: str, created: str, updated: str | None = None) -> 
     return {"id": 1, "created_at": created, "updated_at": updated or created, "login": login, "body": body}
 
 
+ABOUT = (
+    "\n    \n\n<details> <summary>\u2139\ufe0f About Codex in GitHub</summary>\n<br/>\n\n"
+    "Reviews are triggered.\n\n</details>"
+)
+TURN = "\n\n<!-- codex-review-turn:04150cccf4953cf5:findings -->"
+
+
+def receipt(commit: str = HEAD[:10], said: str = "No security issues were found in this pull request.") -> str:
+    return (
+        "<!-- codex-review-receipt:v1 -->\n\n"
+        "### \U0001f6e1\ufe0f Codex Security Review \u00b7 _Automatically triggered_\n\n"
+        "Security review completed. " + said + "\n\n**Reviewed commit:** `" + commit + "`\n" + ABOUT
+    )
+
+
+def review(
+    extra: str = "", login: str = BOT + "[bot]", commit: str = HEAD, kind: str = "", after: str = ""
+) -> dict[str, Any]:
+    body = (
+        "<!-- codex-review-receipt:v1 -->\n\n\n### \U0001f4a1 Codex " + kind.title() + "Review\n\n"
+        "Here are some automated " + kind + "review suggestions for this pull request.\n\n"
+        "**Reviewed commit:** `" + commit[:10] + "`\n" + extra + ABOUT + ("" if kind else TURN) + after
+    )
+    return {"login": login, "commit_id": commit, "html_url": "https://example.invalid/review", "body": body}
+
+
 def thread(finding: str, *replies: tuple[str, str], number: int = 100, resolved: bool = True) -> dict[str, Any]:
     said = [(BOT, finding), *replies]
     notes = [
         {"fullDatabaseId": str(number), "originalCommit": {"oid": OLD_HEAD}, "author": {"login": login}, "body": body}
         for login, body in said
     ]
-    return {"id": "T{}".format(number), "isResolved": resolved, "path": "a.cs", "line": 1, "comments": {"nodes": notes}}
+    comments = {"pageInfo": {"hasNextPage": False}, "nodes": notes}
+    return {"id": "T{}".format(number), "isResolved": resolved, "path": "a.cs", "line": 1, "comments": comments}
 
 
 @unittest.skipIf(os.name == "nt" or not shutil.which("bash"), "needs bash and an executable script on PATH")
@@ -179,6 +209,7 @@ class CodexReviewStateTests(unittest.TestCase):
         heads: list[str] | None = None,
         since: str = "",
         ready: list[str] | None = None,
+        reviews: list[dict[str, Any]] | None = None,
         fail: str = "",
     ) -> tuple[int, str]:
         """Run the reader over a PR whose summary comment is `body` (a clean one by default, "" for none)."""
@@ -193,6 +224,7 @@ class CodexReviewStateTests(unittest.TestCase):
             "compared": COMPARED,
             "files": FILES,
             "ready": ready or [],
+            "reviews": reviews or [],
             "fail": fail,
         }
         path = self.root / "data.json"
@@ -309,7 +341,7 @@ class CodexReviewStateTests(unittest.TestCase):
         self.assert_stops("SINCE is not a GitHub time", self.read(since="yesterday"))
 
     def test_a_failed_call_stops(self) -> None:
-        for call in ("pr view", "api user", "/comments", "/timeline", "/reactions", "graphql"):
+        for call in ("pr view", "api user", "/comments", "/timeline", "/reactions", "graphql", "/reviews"):
             with self.subTest(call):
                 self.assert_stops("gh failed", self.read(fail=call))
 
@@ -331,6 +363,26 @@ class CodexReviewStateTests(unittest.TestCase):
             with self.subTest(name):
                 self.assert_stops(reason, self.read(body, threads=[thread(P2)]))
 
+    def test_a_clean_security_review_is_accepted_from_codexs_own_comment(self) -> None:
+        clean = summary(part(has_any_findings=None))
+        bot = BOT + "[bot]"
+        self.assert_landed(True, self.read(clean, comments=[comment(bot, receipt(), SUMMARISED)]))
+        asked = comment(ME, "@codex review", REQUESTED)
+        self.assert_landed(True, self.read(clean, comments=[asked, comment(bot, receipt(), SUMMARISED)]))
+        # A new request makes the state old. That is a review to wait for, not a state that cannot be read.
+        again = comment(ME, "@codex review", LATER)
+        self.assert_landed(False, self.read(clean, comments=[again, comment(bot, receipt(), SUMMARISED)]))
+        for name, body, posted in (
+            ("someone else's", clean, [comment("someone", receipt(), SUMMARISED)]),
+            ("another commit", clean, [comment(bot, receipt(OLD_HEAD[:10]), SUMMARISED)]),
+            ("older than the request", clean, [asked, comment(bot, receipt(), OPENED)]),
+            ("says something else", clean, [comment(bot, receipt(said="2 security issues were found."), SUMMARISED)]),
+            ("the state says it found something", summary(part(has_any_findings=True)),
+             [comment(bot, receipt(), SUMMARISED)]),
+        ):
+            with self.subTest(name):
+                self.assert_stops("lists no security finding", self.read(body, comments=posted))
+
     def test_a_listed_finding_with_no_thread_is_printed(self) -> None:
         output = self.read(summary(part(has_any_findings=True), section=findings_section("- A finding")))
         self.assertIn('FINDING_WITHOUT_THREAD="- A finding"\n', output[1])
@@ -350,6 +402,29 @@ class CodexReviewStateTests(unittest.TestCase):
                 self.assert_landed(True, self.read(body, threads=[thread(P2)]))
         # A review still running has nothing to show yet.
         self.assert_landed(False, self.read(summary(part(), part(status="running", has_any_findings=None))))
+
+    def test_a_finding_only_in_a_review_body_is_printed(self) -> None:
+        body = summary(part(), part(has_any_findings=True))
+        printed = "REVIEW_BODY_TO_READ=https://example.invalid/review\n"
+        output = self.read(body, reviews=[review("a.cs:3 loses the error.\n")])
+        self.assertIn(printed, output[1])
+        self.assert_landed(True, output)
+        self.assertIn(printed, self.read(body, threads=[thread(P2)], reviews=[review("One more.\n")])[1])
+        for name, given in {
+            "only the fixed text": review(),
+            "someone else's": review("A finding.", login="someone"),
+            "another commit": review("A finding.", commit=OLD_HEAD),
+            "only the security review's": review("A finding.", kind="security "),
+        }.items():
+            with self.subTest(name):
+                self.assert_stops("the code review does not say it found nothing", self.read(body, reviews=[given]))
+        self.assertNotIn(printed, self.read(reviews=[review(), review(kind="security ")])[1])
+        # Text below the footer counts, and so does a footer that never closes.
+        self.assertIn(printed, self.read(body, reviews=[review(after="\n\na.cs:3 loses the error.")])[1])
+        self.assertIn(printed, self.read(reviews=[review(kind="security ", after="\n\nA finding.")])[1])
+        unclosed = review()
+        unclosed["body"] = unclosed["body"].replace("</details>", "")
+        self.assertIn(printed, self.read(reviews=[unclosed])[1])
 
     # Tiers and dispositions
 
@@ -406,6 +481,11 @@ class CodexReviewStateTests(unittest.TestCase):
         self.assert_thread(
             "major disposition=SKIPPED-BY-USER", P1, (ME, "[From Claude][SKIPPED] Decided by the user: accepted.")
         )
+
+    def test_a_thread_with_more_comments_than_were_read_stops(self) -> None:
+        long = thread(P2, (ME, FIXED))
+        long["comments"]["pageInfo"]["hasNextPage"] = True
+        self.assert_stops("thread T100 has more comments than were read", self.read(threads=[long]))
 
     def test_the_latest_reply_is_the_disposition(self) -> None:
         self.assert_thread(
