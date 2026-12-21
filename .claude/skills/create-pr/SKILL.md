@@ -201,4 +201,4 @@ Draft PR: https://github.com/FilamentSoftware/filament-api-python/pull/XXX
 Issue #621 status: In Review
 ```
 
-Then invoke `/wait-then-fix-pr-review {PR number}` to poll for reviews and auto-fix them. **Skip** this step only if all changed files are in non-reviewed paths: `.claude/` or `README.md` files.
+Then invoke `/wait-then-fix-pr-review {PR number}` to poll for reviews and auto-fix them. **Skip** this step only when the active reviewer (`PR reviewer` line in `.claude/CLAUDE.md`) is `coderabbit` and all changed files are in paths it does not review: `.claude/` or `README.md` files. Codex reviews every path, so never skip it under `codex`.

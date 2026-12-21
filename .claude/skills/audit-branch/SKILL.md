@@ -96,7 +96,7 @@ The audit file is meant to stay local — add `plans/temp/` to the repo root `.g
 
 ```bash
 BASE=develop  # default — only change if user explicitly specified another base
-git fetch origin "$BASE" 2>/dev/null || true
+git fetch origin "$BASE" || { echo "ERROR: could not fetch origin/$BASE"; exit 1; }
 
 # Sanity check: confirm local <base> isn't dramatically stale (informational).
 LOCAL_BEHIND=$(git rev-list --count "$BASE..origin/$BASE" 2>/dev/null || echo 0)
@@ -108,6 +108,8 @@ git diff --shortstat "origin/$BASE...HEAD"
 ```
 
 > All `git` commands run directly in the container shell — no `hostcmd` wrapping needed. Phase 1 never runs `mypy` / `pytest` / `poetry`; if a fix in Phase 2 needs one, use `hostcmd poetry run mypy ...` / `hostcmd poetry run pytest ...` per `.claude/CLAUDE.md`.
+
+An `ERROR` stops the audit: a stale `origin/<base>` would be audited as if it were current.
 
 Capture: the full list of changed files (`A` and `M`; `D` is informational), the shortstat for the report header, the current branch name, and the "local behind" count (mention in the report header if > 50, as a courtesy).
 
