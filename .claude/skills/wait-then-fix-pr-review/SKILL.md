@@ -94,6 +94,7 @@ Codex runs two reviews that arrive separately, the Codex Review and the Codex Se
 both are done for the head.**
 
 1. Unpack the state script (§ Codex 1) and run it once with an empty `CODEX_SINCE`.
+   - `ERROR` while unpacking → stop and report it. Never run the checkout's copy instead.
    - `CODEX_STATE_ERROR` or `USAGE_LIMITED=true` → stop and report it.
    - `LANDED=true` → go to Phase 2.
    - Otherwise decide whether to ask, as § Codex 2 says for the start of a wait. If so, post `@codex review` and keep

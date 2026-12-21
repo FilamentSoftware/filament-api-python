@@ -270,25 +270,65 @@ print("LANDED=" + str(both and not moved and not working and not limited and (no
 PY
 ```
 
-Run it as one script. Unpack it instead of retyping it; this prints the file to run:
+Run it as one script, and never from the checkout: a branch could change it to run anything. Set `CODEX_PR` and run
+this. It unpacks the copy on `origin/develop` and prints the file to run:
 
 ```bash
-SKILL="$(git rev-parse --show-toplevel)/.claude/skills/fix-pr-review/SKILL.md"
-STATE_SCRIPT=$(mktemp) || exit 1
-python3 -I - "$SKILL" "$STATE_SCRIPT" <<'PY' || { echo "ERROR: could not unpack the state script"; exit 1; }
-import re, sys
-with open(sys.argv[1], encoding="utf-8") as file:
-    blocks = re.findall(r"^```bash\n(.*?)^```$", file.read(), re.S | re.M)
-found = [block for block in blocks if "def codex_eyes(" in block and "def unpacks(" not in block]
+CODEX_PR="${CODEX_PR:?}"   # the PR number
+die() { echo "ERROR: $*"; exit 1; }
+FILE=.claude/skills/fix-pr-review/SKILL.md
+git fetch -q origin develop || die "could not fetch develop"
+TEXT=$(git show "origin/develop:$FILE") || die "could not read develop's copy of the skill"
+
+pushed_only_by_me() {   # the branch's name and its head: did this account make every push to it?
+  # GitHub records the account behind every push; a commit's author and committer are free text. Walk that record
+  # from the head back to the branch's creation, each entry starting where the next one ends.
+  local NAME WANT PUSHES KIND ACTOR BEFORE AFTER
+  read -r NAME WANT <<< "$*"
+  PUSHES=$(gh api --paginate --method GET "repos/{owner}/{repo}/activity" -f ref="refs/heads/$NAME" -F per_page=100 \
+    --jq '.[] | [.activity_type, (.actor.login // "unknown"), .before, .after] | @tsv') || die "could not read the push history"
+  while IFS=$'\t' read -r KIND ACTOR BEFORE AFTER; do
+    [ "$AFTER" = "$WANT" ] || die "the push history does not lead to $WANT: try again shortly if it was just pushed"
+    [ "$ACTOR" = "$ME" ] || die "$ACTOR pushed to the PR's branch"
+    [ "$KIND" != branch_creation ] || return 0
+    WANT=$BEFORE
+  done <<< "$PUSHES"
+  die "the push history does not reach the branch's creation"
+}
+
+if ! printf '%s\n' "$TEXT" | grep '^def codex_eyes(' > /dev/null; then
+  # Bootstrap: develop has no state script yet. Accept the PR's only if nobody else could have written it.
+  ME=$(gh api user --jq .login) && [ -n "$ME" ] || die "could not read the GitHub login"
+  IFS=$'\t' read -r STATE BASE HEAD_SHA FORK AUTHOR BRANCH < <(gh pr view "$CODEX_PR" \
+    --json state,baseRefName,headRefOid,isCrossRepository,author,headRefName \
+    --jq '[.state, .baseRefName, .headRefOid, (.isCrossRepository | tostring), .author.login, .headRefName] | @tsv')
+  [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] && [ -n "$BRANCH" ] || die "could not read the PR"
+  [ "$STATE $BASE $FORK $AUTHOR" = "OPEN develop false $ME" ] \
+    || die "develop has no state script, and only your own open PR into develop, not from a fork, may supply it"
+  pushed_only_by_me "$BRANCH $HEAD_SHA"
+  git fetch -q origin "refs/pull/$CODEX_PR/head" || die "could not fetch the PR"
+  TEXT=$(git show "$HEAD_SHA:$FILE") || die "could not read the PR's copy of the skill"
+  [ "$TEXT" = "$(git show "HEAD:$FILE")" ] || die "the local copy of the skill is not the one pushed to the PR"
+  echo "BOOTSTRAP: develop has no state script, using this PR's own"
+fi
+STATE_SCRIPT=$(mktemp) || die "no temporary file"
+SKILL_TEXT="$TEXT" python3 -I - "$STATE_SCRIPT" <<'PY' || die "could not unpack the state script"
+import os, re, sys
+blocks = re.findall(r"^```bash\n(.*?)^```$", os.environ["SKILL_TEXT"], re.S | re.M)
+found = [block for block in blocks if re.search(r"^def codex_eyes\(", block, re.M)]
 def unpacks(block):
     return re.subn(r"^(PR|SINCE)=.*$", r'\1="$CODEX_\1"', block, count=2, flags=re.M)
 if len(found) != 1 or unpacks(found[0])[1] != 2:
     sys.exit(1)
-with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as file:
+with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as file:
     file.write(unpacks(found[0])[0])
 PY
 echo "STATE_SCRIPT=$STATE_SCRIPT"
 ```
+
+An `ERROR` stops the run. A change to the script on a branch takes effect only once it is on `develop`. This does not
+protect the skill's own text, which is loaded from the checkout: run these skills only on `develop` or on a branch
+that nobody else pushes to.
 
 Then `CODEX_PR=<number> CODEX_SINCE='<time, or empty>' bash <STATE_SCRIPT>`. How to read it:
 
