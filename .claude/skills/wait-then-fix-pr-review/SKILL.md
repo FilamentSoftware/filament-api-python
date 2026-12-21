@@ -97,6 +97,8 @@ both are done for the head.**
    - `ERROR` while unpacking → stop and report it. Never run the checkout's copy instead.
    - `CODEX_STATE_ERROR` or `USAGE_LIMITED=true` → stop and report it.
    - `LANDED=true` → go to Phase 2.
+   - `SECURITY_REVIEW_UNCONFIRMED=true` → only Codex's 👍 is missing. Don't ask: a request starts both reviews over.
+     Use the time the script prints after `SINCE=` as `SINCE`, and go to step 2.
    - Otherwise decide whether to ask, as § Codex 2 says for the start of a wait. If so, post `@codex review` and keep
      its time as `SINCE`. If the PR was opened non-draft or marked ready under ten minutes ago with no push since,
      don't ask: use that time as `SINCE`.

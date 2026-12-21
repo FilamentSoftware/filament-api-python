@@ -122,6 +122,11 @@ def codex_eyes(path):
     return any(r["login"] == BOT + "[bot]" and r["content"] == "eyes"
                for r in rows(path, "--jq", ".[] | {login: .user.login, content} | @json"))
 
+def codex_thumb(path):
+    # When Codex last gave its thumbs-up, which it does once all its reviews finish with no findings.
+    return max((r["created_at"] for r in rows(path, "--jq", ".[] | {login: .user.login, content, created_at} | @json")
+                if r["login"] == BOT + "[bot]" and r["content"] == "+1"), default="")
+
 def names_head(text):
     # Whether "Reviewed commit" is the PR's head. Codex shortens the SHA there.
     sha = re.search(r"^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`", text, re.M)
@@ -194,6 +199,7 @@ if len(summaries) > 1:
     stop("more than one Codex summary comment")
 updated, done = "", {"code_review": False, "security_review": False}
 linked = set()                           # the threads the summary lists as security findings
+confirmed = True                         # False while a clean security review still lacks Codex's thumbs-up
 if not summaries:
     print("SUMMARY=missing")
 else:
@@ -233,10 +239,18 @@ else:
     found = state["security_review"].get("has_any_findings") if done["security_review"] else False
     if found is None and not listed:
         # Codex leaves it null after a clean security review and says so in a comment instead. While the state is
-        # older than the latest request nothing lands, so only a fresh state needs a comment as new as that.
-        if any(says_clean((c["body"] or "").replace("\r", "")) and (updated <= since or c["created_at"] > since)
-               for c in codex):
+        # older than the latest request nothing lands, so only a fresh state is checked further.
+        clean = [c["created_at"] for c in codex if says_clean((c["body"] or "").replace("\r", ""))]
+        if clean:
             found = False
+            # Codex does not repeat the comment when it reviews the same commit again, as it does when a draft is
+            # marked ready. Then its thumbs-up has to be new. That comes seconds after the state: wait for it.
+            # None comes when the code review found something, and those findings must not be held back.
+            code_finding = done["code_review"] and state["code_review"].get("has_any_findings") is True
+            if (updated > since and max(clean) <= since and not code_finding
+                    and codex_thumb(issue + PR + "/reactions") <= since):
+                confirmed = False
+                print("SECURITY_REVIEW_UNCONFIRMED=true")
     if found is not False and not listed:
         stop("the security review does not say it found nothing, and the summary lists no security finding")
 
@@ -307,7 +321,8 @@ if linked:
 moved = head() != HEAD
 if moved:
     print("HEAD_MOVED=true")
-print("LANDED=" + str(both and not moved and not working and not limited and (not since or updated > since)).lower())
+print("LANDED=" + str(both and confirmed and not moved and not working and not limited
+                      and (not since or updated > since)).lower())
 PY
 ```
 
@@ -395,12 +410,16 @@ Then `CODEX_PR=<number> CODEX_SINCE='<time, or empty>' bash <STATE_SCRIPT>`. How
 - **`REVIEW_BODY_TO_READ`** is a review of the head whose body holds more than Codex's fixed text. Read it: each
   finding in it needs a row in a § 5b comment. The review is not clean until that is done.
 - After a **clean security review** Codex can leave `has_any_findings` null and post a separate comment saying that
-  no security issues were found. The script accepts that comment only from Codex, only for the head, and only when it
-  is newer than the latest request.
+  no security issues were found. The script accepts that comment only from Codex and only for the head. When it is
+  older than the latest request or the PR being marked ready, Codex's 👍 on the PR must be newer than that: Codex does
+  not repeat the comment for a commit it has already found clean. The 👍 is not needed when the code review found
+  something, because Codex gives none then. **`SECURITY_REVIEW_UNCONFIRMED=true`** means that 👍 is not there yet. It
+  is not an error and not a clean result: keep waiting, within the usual limit.
 - **`HEAD_MOVED=true`** → someone pushed during the read. Run it again.
 
 Do not use the JSON's `has_unresolved_findings` to decide anything: it is not updated when a thread is resolved. A 👍
-is only a hint: it does not say for which commit.
+does not say for which commit, so it never counts on its own: the script uses it only to confirm a clean comment that
+names the head, as above.
 
 #### Codex 2. Ask for a review, and its limits
 
@@ -428,6 +447,8 @@ If the post failed or its time could not be read back, stop.
   command was not exact). Ask once more. Still not picked up after five more minutes → stop.
 - **The code review is done and the security review is not, 15 minutes later** → post `@codex security review` in the
   same way, **once** per head, and measure from that request.
+- **`SECURITY_REVIEW_UNCONFIRMED=true`** → both parts are done and only Codex's 👍 is missing. Keep waiting, and do not
+  ask again: a new request starts both reviews over. The 45-minute limit below still applies.
 - **Not landed 45 minutes after the request** → stop. The task is slow or has failed; the user can inspect it in Codex
   on chatgpt.com.
 - **`USAGE_LIMITED=true`** → Codex refused, and no review is coming. Stop and report it. These skills have no `auto`
