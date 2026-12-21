@@ -1,6 +1,6 @@
 ---
 name: wait-then-fix-pr-review
-description: Poll for pull request review comments, wait for all batches, then address them automatically.
+description: Wait for this repo's configured PR reviewer (CodeRabbit, or Codex Review and Codex Security Review on the PR head) to finish, then fix its comments with /fix-pr-review
 ---
 # Wait Then Fix PR Review
 

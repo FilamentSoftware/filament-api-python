@@ -1,6 +1,6 @@
 ---
 name: fix-pr-review
-description: Fix pull request review comments from GitHub, including CodeRabbit and Codex Review conversations.
+description: Fix PR review comments from GitHub left by this repo's configured reviewer (CodeRabbit, or Codex Review with its Security Review), named in .claude/CLAUDE.md. This handles inline review threads, plus CodeRabbit's outside-diff-range comments and nitpicks.
 ---
 # Fix PR Review
 

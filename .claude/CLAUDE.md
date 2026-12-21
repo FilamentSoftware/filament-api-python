@@ -132,5 +132,9 @@ GitHub Actions workflows in `.github/workflows/`:
 
 ## Notes
 
+- **PR reviewer: codex**
+  The bot that reviews pull requests here, one of `codex` (Codex Review, with its Security Review) or `coderabbit`.
+  The review skills read this line and follow their section for that reviewer, so keep it in this exact form;
+  a missing or unknown value stops them.
 - Never commit to git unless specifically asked to, or a skill explicitly instructs you to commit.
 - Always use the `/commit` skill when creating commits. Do not commit manually.
