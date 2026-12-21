@@ -19,6 +19,7 @@ filament-api-python/
 │   │       └── options.py          # DataOption + serialization
 │   └── filament_mypy_plugin.py     # Mypy plugin for typed condition builder
 ├── tests/              # Unit tests (pytest)
+├── scripts/tests/      # Tests for the bash and Python embedded in the skills (unittest)
 ├── plans/              # Plan documents for issue work (gitignored, local only)
 ├── .claude/            # Claude Code config and skills
 ├── .agent-docker/     # Docker sandbox config
@@ -73,6 +74,9 @@ poetry run pytest tests/ --cov=src -v
 
 # Run mypy type checking
 poetry run mypy src/
+
+# Test the scripts embedded in .claude/skills (needs bash and git)
+python3 -m unittest discover -s scripts/tests
 ```
 
 ### Docker Container Environment
@@ -126,11 +130,15 @@ GitHub Actions workflows in `.github/workflows/`:
 - `increment-version-develop.yml` / `increment-version-main.yml` — Semantic versioning
 - `mypy-check.yml` — Static type checking
 - `package-check.yml` — Build the sdist/wheel and validate metadata with `twine check --strict`
-- `run-unit-tests.yml` — Unit tests across Python 3.10–3.13
+- `run-unit-tests.yml` — Unit tests across Python 3.10–3.13, and the skill script tests
 - `validate-pull-request.yml` — PR validation (fixup commits, DO NOT MERGE, rebase check, CHANGELOG)
 - `create-release.yml` — Build the package, create the GitHub release, publish every release to the internal GCP Artifact Registry and stable releases to PyPI (Trusted Publishing). Setup and runbook: `docs/publishing.md`, `scripts/setup_gcp_publishing.sh`
 
 ## Notes
 
+- **PR reviewer: codex**
+  The bot that reviews pull requests here, one of `codex` (Codex Review, with its Security Review) or `coderabbit`.
+  The review skills read this line and follow their section for that reviewer, so keep it in this exact form;
+  a missing or unknown value stops them.
 - Never commit to git unless specifically asked to, or a skill explicitly instructs you to commit.
 - Always use the `/commit` skill when creating commits. Do not commit manually.

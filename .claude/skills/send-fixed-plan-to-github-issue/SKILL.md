@@ -41,7 +41,6 @@ The plan doc is a working document with investigation detail that's too verbose 
 - `### Key Files and Their Roles` — investigation breadcrumbs
 - `## Files to Modify` — pre-implementation planning
 - `## Results` / `### Changes Made` — the PR diff shows this
-- `## CodeRabbit Review` — internal QA
 - `### Notes` — implementation rationale belongs in commits
 
 **Condense into two sections using note form** — terse bullets that preserve the technical reasoning but drop narrative scaffolding, code blocks, and numbered step-by-step traces:

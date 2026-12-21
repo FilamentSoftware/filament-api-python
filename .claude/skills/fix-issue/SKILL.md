@@ -290,50 +290,10 @@ Changes must not be committed at this stage.
 
 Repeat until implementation is satisfactory.
 
-### 8. CodeRabbit Review Loop
+### 8. Report Back
 
-Spawn an async background agent for CodeRabbit review. Use Task tool with `subagent_type: "general-purpose"` and `run_in_background: true`:
-
-````
-
-## CodeRabbit Review Loop
-
-**Plan Doc**: <path to plan doc>
-
-### Instructions
-
-Run CodeRabbit review loop until clean (max 5 iterations):
-
-1. Run review using the Skill tool:
-
-   ```
-   Skill: coderabbit:code-review
-   Args: uncommitted
-   ```
-
-2. Evaluate each issue:
-   - Skip: unrelated files, purely stylistic nitpicks
-   - Skip: Issues already fixed or duplicates from previous iteration
-   - Fix: Real bugs, security issues, meaningful improvements
-
-3. If fixable issues found:
-   - Apply fixes following project conventions
-   - Run `poetry run pytest tests/ && poetry run mypy src/` to verify
-   - Loop back to step 1
-
-4. If no actionable issues (all skipped/duplicates or clean):
-   - Update plan doc with CodeRabbit section noting issues found/fixed/skipped
-   - Return summary
-
-Changes must not be committed at this stage.
-
-````
-
-### 9. Report Back
-
-When CodeRabbit review completes, notify the user:
+When the implementation review is satisfactory, notify the user:
 
 - Summary of what was implemented
 - Path to the plan doc
-- CodeRabbit results (issues found/fixed/skipped across iterations)
 - "Changes are ready for your review"
