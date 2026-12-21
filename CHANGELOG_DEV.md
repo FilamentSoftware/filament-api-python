@@ -1,3 +1,11 @@
+## 0.9.2-dev.0.0.2 (2026-12-21 19:04)
+
+### Claude
+
+#### OTHER
+- Removed skills and steps that depended on the never-working local CodeRabbit CLI
+- PR review skills follow the reviewer named in CLAUDE.md, now Codex Review with its Security Review
+
 ## 0.9.2-dev.0.0.1 (2026-12-19 23:23)
 
 ### Types
