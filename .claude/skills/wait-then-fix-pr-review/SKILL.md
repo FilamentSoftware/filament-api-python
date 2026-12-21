@@ -149,6 +149,7 @@ done
 
 Read the findings as § Phase 1: Codex, steps 2 and 3, say.
 
-- Any thread that is `UNRESOLVED` or has `disposition=NONE` or `FIXED-UNPROVEN`, or a finding with no thread and no
-  disposition → invoke `/fix-pr-review`. It stops for the user before committing, and asks before pushing.
+- Any thread that is `UNRESOLVED` or has `disposition=NONE` or `FIXED-UNPROVEN`, or a finding with no thread (a
+  `FINDING_WITHOUT_THREAD` line, or one held only in a review body, of any commit) that has no row in a PR comment
+  → invoke `/fix-pr-review`. It stops for the user before committing, and asks before pushing.
 - None → check § Codex 3's criteria and report the review complete, or which criterion fails.

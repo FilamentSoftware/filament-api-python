@@ -122,6 +122,28 @@ def codex_eyes(path):
     return any(r["login"] == BOT + "[bot]" and r["content"] == "eyes"
                for r in rows(path, "--jq", ".[] | {login: .user.login, content} | @json"))
 
+def names_head(text):
+    # Whether "Reviewed commit" is the PR's head. Codex shortens the SHA there.
+    sha = re.search(r"^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`", text, re.M)
+    return bool(sha) and HEAD.startswith(sha.group(1))
+
+def says_clean(text):
+    # The comment Codex posts after a security review that found nothing.
+    return (text.startswith("<!-- codex-review-receipt:v1 -->") and names_head(text)
+            and re.search(r"^### .*Codex Security Review\b", text, re.M)
+            and re.search(r"^Security review completed\. No security issues were found in this pull request\.$", text, re.M))
+
+def beyond_frame(text):
+    # What a review body says besides Codex's fixed frame. Anything left may be a finding with no thread.
+    # The footer ends at its own closing tag: text after that counts.
+    text = re.sub(r"^<details> <summary>[^\n]*About Codex.*?^</details>[ \t]*$", "", text, count=1, flags=re.S | re.M)
+    for fixed in (r"<!-- codex-review-receipt:v1 -->", r"<!-- codex-review-turn:[0-9a-f]+:[a-z_]+ -->",
+                  r"### [^\n]*Codex (Security )?Review\b[^\n]*",
+                  r"Here are some automated (security )?review suggestions for this pull request\.",
+                  r"\*\*Reviewed commit:\*\* `[0-9a-f]{7,40}`"):
+        text = re.sub(r"^" + fixed + r"[ \t]*$", "", text, count=1, flags=re.M)
+    return text.strip()
+
 def compared(base, head):
     # GitHub's status of <head> against <base>; None when it does not know one of them.
     result = subprocess.run(["gh", "api", "repos/{owner}/{repo}/compare/" + base + "..." + head, "--jq", ".status"],
@@ -208,7 +230,14 @@ else:
         if not ids:
             # Nowhere else to be answered.
             print("FINDING_WITHOUT_THREAD=" + json.dumps(line.strip()))
-    if done["security_review"] and not listed and state["security_review"].get("has_any_findings") is not False:
+    found = state["security_review"].get("has_any_findings") if done["security_review"] else False
+    if found is None and not listed:
+        # Codex leaves it null after a clean security review and says so in a comment instead. While the state is
+        # older than the latest request nothing lands, so only a fresh state needs a comment as new as that.
+        if any(says_clean((c["body"] or "").replace("\r", "")) and (updated <= since or c["created_at"] > since)
+               for c in codex):
+            found = False
+    if found is not False and not listed:
         stop("the security review does not say it found nothing, and the summary lists no security finding")
 
 both = all(done.values())
@@ -226,7 +255,7 @@ query = """query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String)
   repository(owner: $owner, name: $repo) { pullRequest(number: $pr) {
     reviewThreads(first: 50, after: $endCursor) {
       pageInfo { hasNextPage endCursor }
-      nodes { id isResolved path line comments(first: 100) { nodes { fullDatabaseId originalCommit { oid } author { login } body } } } } } } }"""
+      nodes { id isResolved path line comments(first: 100) { pageInfo { hasNextPage } nodes { fullDatabaseId originalCommit { oid } author { login } body } } } } } } }"""
 threads = rows("graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", "pr=" + PR, "-f", "query=" + query,
                "--jq", ".data.repository.pullRequest.reviewThreads.nodes[] | @json")
 code_threads = 0
@@ -234,6 +263,8 @@ for thread in threads:
     notes = thread["comments"]["nodes"]
     if not notes or (notes[0]["author"] or {}).get("login") != BOT:
         continue
+    if thread["comments"]["pageInfo"]["hasNextPage"]:
+        stop("thread " + thread["id"] + " has more comments than were read, so its latest reply is unknown")
     text = notes[0]["body"]
     number = str(notes[0]["fullDatabaseId"])
     marked = "<!-- codex-security-review-finding:v1 -->" in text
@@ -258,7 +289,17 @@ for thread in threads:
     print("THREAD {} {} {} {} {} disposition={} {}:{}".format(
         thread["id"], "resolved" if thread["isResolved"] else "UNRESOLVED", kind, badge, tier,
         answer, json.dumps(thread["path"]), thread["line"]))
-if done["code_review"] and not code_threads and state["code_review"].get("has_any_findings") is not False:
+# A finding can also be in the body of a review of the head, with no thread.
+in_body = [r for r in rows("repos/{owner}/{repo}/pulls/" + PR + "/reviews?per_page=100", "--jq",
+                           ".[] | {login: .user.login, commit_id, html_url, body} | @json")
+           if r["login"] == BOT + "[bot]" and r["commit_id"] == HEAD
+           and beyond_frame((r["body"] or "").replace("\r", ""))]
+for review in in_body:
+    print("REVIEW_BODY_TO_READ=" + review["html_url"])
+# Text in a security review does not account for what the code review found.
+code_body = any(re.search(r"^### [^\n]*Codex Review\b", r["body"].replace("\r", ""), re.M) for r in in_body)
+code_found = state["code_review"].get("has_any_findings") if done["code_review"] else False
+if code_found is not False and not code_threads and not (code_found is True and code_body):
     stop("the code review does not say it found nothing, and it has no review thread")
 if linked:
     stop("the summary links to security findings whose threads were not found: " + ", ".join(sorted(linked)))
@@ -351,6 +392,11 @@ Then `CODEX_PR=<number> CODEX_SINCE='<time, or empty>' bash <STATE_SCRIPT>`. How
   `[From Claude][FIXED]` reply naming the commit that did. A rebase gives a commit a new hash, so it needs that
   further reply too. `SKIPPED-BY-USER` is a skip whose reply records the user's decision.
 - **`FINDING_WITHOUT_THREAD`** is a security finding the summary lists without a link to a thread.
+- **`REVIEW_BODY_TO_READ`** is a review of the head whose body holds more than Codex's fixed text. Read it: each
+  finding in it needs a row in a § 5b comment. The review is not clean until that is done.
+- After a **clean security review** Codex can leave `has_any_findings` null and post a separate comment saying that
+  no security issues were found. The script accepts that comment only from Codex, only for the head, and only when it
+  is newer than the latest request.
 - **`HEAD_MOVED=true`** → someone pushed during the read. Run it again.
 
 Do not use the JSON's `has_unresolved_findings` to decide anything: it is not updated when a thread is resolved. A 👍
@@ -401,7 +447,9 @@ Codex's reviews (§ Phase 1: Codex, step 3):
 3. No Codex thread is `UNRESOLVED`.
 4. Every Codex finding has a disposition: each thread a `[From Claude][FIXED]` or `[From Claude][SKIPPED]` reply (no
    `disposition=NONE` or `FIXED-UNPROVEN`, on a resolved thread either), and each finding with no thread a FIXED or
-   SKIPPED row in a § 5b comment. Such a row is held to the same rule: posted by the account `gh` is logged in as and,
+   SKIPPED row in a § 5b comment. That includes a finding held only in the body of a review, of an older commit too,
+   that still applies to the current code: the script shows it only for reviews of the head (`REVIEW_BODY_TO_READ`).
+   Such a row is held to the same rule: posted by the account `gh` is logged in as and,
    when FIXED, naming a commit that is on the head, was not in the commit Codex reviewed, and changes the finding's file
    or says `elsewhere: <reason>` in its notes.
 5. No skipped finding is in the Critical/Major tier. Findings in that tier are fixed, never deferred. One skipped as
