@@ -206,6 +206,7 @@ class CodexReviewStateTests(unittest.TestCase):
         threads: list[dict[str, Any]] | None = None,
         comments: list[dict[str, Any]] | None = None,
         eyes: bool = False,
+        thumb: tuple[str, str] | None = None,
         heads: list[str] | None = None,
         since: str = "",
         ready: list[str] | None = None,
@@ -220,7 +221,10 @@ class CodexReviewStateTests(unittest.TestCase):
             "heads": heads or [HEAD],
             "comments": posted + (comments or []),
             "threads": threads or [],
-            "reactions": [{"login": BOT + "[bot]", "content": "eyes"}] if eyes else [],
+            "reactions": [
+                *([{"login": BOT + "[bot]", "content": "eyes", "created_at": OPENED}] if eyes else []),
+                *([{"login": thumb[0], "content": "+1", "created_at": thumb[1]}] if thumb else []),
+            ],
             "compared": COMPARED,
             "files": FILES,
             "ready": ready or [],
@@ -375,13 +379,42 @@ class CodexReviewStateTests(unittest.TestCase):
         for name, body, posted in (
             ("someone else's", clean, [comment("someone", receipt(), SUMMARISED)]),
             ("another commit", clean, [comment(bot, receipt(OLD_HEAD[:10]), SUMMARISED)]),
-            ("older than the request", clean, [asked, comment(bot, receipt(), OPENED)]),
             ("says something else", clean, [comment(bot, receipt(said="2 security issues were found."), SUMMARISED)]),
             ("the state says it found something", summary(part(has_any_findings=True)),
              [comment(bot, receipt(), SUMMARISED)]),
         ):
             with self.subTest(name):
                 self.assert_stops("lists no security finding", self.read(body, comments=posted))
+
+    def test_a_second_clean_security_review_of_a_commit_needs_a_new_thumbs_up(self) -> None:
+        clean = summary(part(has_any_findings=None))
+        bot, waiting = BOT + "[bot]", "SECURITY_REVIEW_UNCONFIRMED=true\n"
+        old = comment(bot, receipt(), OPENED)
+        asked = comment(ME, "@codex review", REQUESTED)
+        cases: dict[str, dict[str, Any]] = {
+            "asked again": {"comments": [old, asked]},
+            "marked ready": {"comments": [old], "ready": [REQUESTED]},
+        }
+        for name, given in cases.items():
+            with self.subTest(name):
+                output = self.read(clean, thumb=(bot, SUMMARISED), **given)
+                self.assertNotIn(waiting, output[1])
+                self.assert_landed(True, output)
+                for thumb in (None, (bot, OPENED), (bot, REQUESTED), ("someone", SUMMARISED), (BOT, SUMMARISED)):
+                    output = self.read(clean, thumb=thumb, **given)
+                    self.assertIn(waiting, output[1])
+                    self.assert_landed(False, output)
+        # No thumbs-up comes when the code review found something, so its findings are not held back for one.
+        both_parts = summary(part(has_any_findings=None), part(has_any_findings=True))
+        output = self.read(both_parts, comments=[old, asked], threads=[thread(P2)])
+        self.assertNotIn(waiting, output[1])
+        self.assert_landed(True, output)
+        # A thumbs-up alone does not say for which commit, and it does not outweigh a finding.
+        fresh = (bot, SUMMARISED)
+        other = comment(bot, receipt(OLD_HEAD[:10]), OPENED)
+        self.assert_stops("lists no security finding", self.read(clean, comments=[other, asked], thumb=fresh))
+        found = summary(part(has_any_findings=True))
+        self.assert_stops("lists no security finding", self.read(found, comments=[old, asked], thumb=fresh))
 
     def test_a_listed_finding_with_no_thread_is_printed(self) -> None:
         output = self.read(summary(part(has_any_findings=True), section=findings_section("- A finding")))

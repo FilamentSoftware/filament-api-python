@@ -53,7 +53,7 @@ class ReviewWaitTests(unittest.TestCase):
         (self.directory / "output").write_text(output, encoding="utf-8")
         self.executable("state.sh", 'cat "{}"\nexit {}\n'.format(self.directory / "output", code))
         loop = next(b for b in bash_blocks(WAIT) if "CODE_ONLY=0" in b)
-        result = self.run_block(loop, PR_NUM="1", STATE_SCRIPT=str(self.directory / "state.sh"), **env)
+        result = self.run_block(loop, PR_NUM="1", STATE_SCRIPT=str(self.directory / "state.sh"), cwd=REPO, **env)
         return result.stdout.strip().split("\n")[-1]
 
     def test_the_loop_stops_for_each_result(self) -> None:
@@ -70,6 +70,12 @@ class ReviewWaitTests(unittest.TestCase):
         ):
             with self.subTest(name):
                 self.assertEqual(self.wait(output), "RESULT=" + expected)
+
+    def test_a_missing_thumbs_up_is_waited_for_and_never_asked_for(self) -> None:
+        unconfirmed = "SECURITY_REVIEW_UNCONFIRMED=true\n"
+        # Past every shorter limit, the loop still ends only at the 45 minutes, not with a result that asks again.
+        self.assertEqual(self.wait(unconfirmed + state("done", "done", since=None)), "RESULT=stalled")
+        self.assertEqual(self.wait(unconfirmed + state("done", "done", since=45)), "RESULT=stalled")
 
     def test_a_state_error_stops_the_loop(self) -> None:
         self.assertEqual(self.wait("CODEX_STATE_ERROR=x\n", 1), "RESULT=error")
