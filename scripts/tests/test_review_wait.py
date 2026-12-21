@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from test_skill_bash import REPO, SKILLS, bash_blocks
 
@@ -30,7 +31,7 @@ def state(code: str = "not-done", security: str = "not-done", since: int | None 
     return "\n".join([*lines, "PICKED_UP=" + str(picked_up).lower(), "LANDED=" + landed]) + "\n"
 
 
-@unittest.skipIf(not shutil.which("bash"), "needs bash")
+@unittest.skipIf(not (shutil.which("bash") and shutil.which("git")), "needs bash and git")
 class ReviewWaitTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
@@ -43,9 +44,9 @@ class ReviewWaitTests(unittest.TestCase):
         path.write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8", newline="\n")
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
-    def run_block(self, block: str, **env: str) -> subprocess.CompletedProcess[str]:
+    def run_block(self, block: str, cwd: Path = REPO, **env: str) -> subprocess.CompletedProcess[str]:
         path = str(self.directory) + os.pathsep + os.environ["PATH"]
-        return subprocess.run(["bash", "-c", block], cwd=REPO, capture_output=True, text=True, timeout=60,
+        return subprocess.run(["bash", "-c", block], cwd=cwd, capture_output=True, text=True, timeout=60,
                               env={**os.environ, "PATH": path, "TMPDIR": str(self.directory), **env})
 
     def wait(self, output: str, code: int = 0, **env: str) -> str:
@@ -76,14 +77,96 @@ class ReviewWaitTests(unittest.TestCase):
     def test_the_security_review_is_asked_for_once(self) -> None:
         self.assertEqual(self.wait(state("done", since=None), SECURITY_ASKED="1"), "RESULT=stalled")
 
-    def test_the_unpacked_script_is_the_skills_own_with_its_inputs_from_the_environment(self) -> None:
-        unpack = next(b for b in bash_blocks(FIX) if "STATE_SCRIPT=$(mktemp)" in b)
-        result = self.run_block(unpack)
+    def git(self, *args: str) -> str:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        return subprocess.run(["git", "-C", str(self.checkout), *identity, *args], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def commit(self, text: str) -> str:
+        path = self.checkout / ".claude/skills/fix-pr-review/SKILL.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "--allow-empty", "-m", "x")
+        return self.git("rev-parse", "HEAD")
+
+    def pull_request(self, develop: str) -> None:
+        """A checkout of a PR branch that has the real skill, over a develop whose skill is `develop`."""
+        origin = self.directory / "origin.git"
+        self.checkout = self.directory / "checkout"
+        subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "develop", str(self.checkout)], check=True)
+        self.git("remote", "add", "origin", str(origin))
+        self.base = self.commit(develop)
+        self.git("push", "-q", "origin", "develop")
+        self.git("checkout", "-q", "-b", "topic")
+        self.head = self.commit(FIX.read_text(encoding="utf-8"))
+        self.git("push", "-q", "origin", "topic", "HEAD:refs/pull/1/head")
+
+    def unpack(self, view: str = "OPEN develop {head} false me topic",
+               pushes: tuple[str, ...] = ("push me {base} {head}", "branch_creation me {zero} {base}"),
+               ) -> subprocess.CompletedProcess[str]:
+        def rows(*lines: str) -> str:
+            filled = [line.format(head=self.head, base=self.base, zero="0" * 40) for line in lines]
+            return "".join(line.replace(" ", "\t") + "\n" for line in filled)
+
+        (self.directory / "view").write_text(rows(view), encoding="utf-8")
+        (self.directory / "pushes").write_text(rows(*pushes), encoding="utf-8")
+        self.executable("gh", 'case "$*" in "api user"*) echo me ;; "pr view"*) cat "{0}/view" ;;\n'
+                              '*activity*) cat "{0}/pushes" ;; *) exit 1 ;; esac\n'.format(self.directory))
+        block = next(b for b in bash_blocks(FIX) if "STATE_SCRIPT=$(mktemp)" in b)
+        return self.run_block(block, cwd=self.checkout, CODEX_PR="1")
+
+    def unpacked(self, result: subprocess.CompletedProcess[str]) -> str:
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        script = Path(result.stdout.strip().removeprefix("STATE_SCRIPT=")).read_text(encoding="utf-8")
+        return Path(result.stdout.strip().split("STATE_SCRIPT=")[1]).read_text(encoding="utf-8")
+
+    def refused(self, reason: str, result: subprocess.CompletedProcess[str]) -> None:
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertRegex(result.stdout, "ERROR: .*" + reason)
+        self.assertNotIn("STATE_SCRIPT=", result.stdout)
+
+    def test_the_state_script_comes_from_develop_whatever_the_branch_holds(self) -> None:
+        self.pull_request(FIX.read_text(encoding="utf-8"))
+        self.commit(FIX.read_text(encoding="utf-8").replace("def codex_eyes(", "evil = 1\ndef codex_eyes("))
+        # Not this account's PR, either: develop's copy needs no trust in the branch.
+        result = self.unpack(view="OPEN develop {head} true someone topic")
+        script = self.unpacked(result)
+        self.assertNotIn("BOOTSTRAP", result.stdout)
         original = next(b for b in bash_blocks(FIX) if "CODEX_STATE_ERROR=" in b)
         self.assertEqual(script.split("\n")[:2], ['PR="$CODEX_PR"', 'SINCE="$CODEX_SINCE"'])
         self.assertEqual(script.split("\n")[2:], original.split("\n")[2:])
+
+    def test_the_bootstrap_takes_the_script_from_ones_own_pr(self) -> None:
+        self.pull_request("No script yet.\n")
+        result = self.unpack()
+        self.assertIn("def codex_eyes(", self.unpacked(result))
+        self.assertIn("BOOTSTRAP", result.stdout)
+
+    def test_the_bootstrap_refuses_what_someone_else_could_have_written(self) -> None:
+        self.pull_request("No script yet.\n")
+        created, pushed, own = "branch_creation me {zero} {base}", "push me {base} {head}", "only your own open PR"
+        cases: tuple[tuple[str, dict[str, Any]], ...] = (
+            (own, {"view": "CLOSED develop {head} false me topic"}),
+            (own, {"view": "OPEN main {head} false me topic"}),
+            (own, {"view": "OPEN develop {head} true me topic"}),
+            (own, {"view": "OPEN develop {head} false someone topic"}),
+            ("could not read the PR", {"view": "OPEN develop abc false me topic"}),
+            ("someone pushed", {"pushes": ("push someone {base} {head}", created)}),
+            ("someone pushed", {"pushes": (pushed, "branch_creation someone {zero} {base}")}),
+            ("does not lead to", {"pushes": (created,)}),
+            ("does not (lead|reach)", {"pushes": (pushed,)}),
+        )
+        for reason, given in cases:
+            with self.subTest(given):
+                self.refused(reason, self.unpack(**given))
+        self.commit(FIX.read_text(encoding="utf-8") + "Changed.\n")
+        self.refused("not the one pushed", self.unpack())
+
+    def test_a_failed_fetch_unpacks_nothing(self) -> None:
+        self.pull_request(FIX.read_text(encoding="utf-8"))
+        self.git("remote", "set-url", "origin", str(self.directory / "gone"))
+        self.refused("could not fetch develop", self.unpack())
 
     def test_a_coderabbit_wait_counts_only_coderabbits_comments(self) -> None:
         poll = next(b for b in bash_blocks(WAIT) if "seq 1 32" in b)
