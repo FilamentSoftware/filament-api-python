@@ -691,10 +691,21 @@ class FilamentClientSync:
     ) -> ValueOrErrorPublic_1[RequestId]:
         """Create, update, or delete entity data.
 
-        On an ``Update`` with ``update_properties`` set, an entity that was
-        read back from the server (rather than constructed by the caller) is
-        sent as its ``id`` plus the named properties only, since those are all
-        the backend writes. Entities the caller constructed are sent as given.
+        An entity the caller constructed is sent as given: its ``id``, the
+        constructor keyword arguments, and any field assigned afterwards.
+
+        An entity read back from the server is sent as ``id`` plus the
+        properties the read returned and any field assigned since; a property
+        the read withheld is never sent. On an ``Update``, a read-back entity
+        is narrowed further: without ``update_properties`` it is sent as
+        ``id`` plus the fields assigned since it was read (assigning ``None``
+        counts); with ``update_properties`` set it is sent as ``id`` plus
+        those of its properties that ``update_properties`` names for its type.
+
+        Mutating a field in place (``entity.tags.append(...)``) is not
+        detected: reassign the field for the change to be sent.
+        ``dataclasses.replace()`` returns a caller-built entity with every
+        field specified, so all of its fields are sent.
         """
         return self._run(lambda client: client.modify_data(request))
 
