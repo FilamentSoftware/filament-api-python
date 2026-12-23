@@ -1,3 +1,10 @@
+## 0.9.2-dev.0.0.3 (2026-12-23 12:12)
+
+### Client
+
+#### FIX
+- Updating an entity read from the server sends only the fields changed since the read, so a property the caller cannot write no longer blocks unrelated updates
+
 ## 0.9.2-dev.0.0.2 (2026-12-21 19:04)
 
 ### Claude
