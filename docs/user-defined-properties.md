@@ -102,6 +102,11 @@ You may also assign an individual value before calling `modify_data`:
 task.udp_priority = "Low"
 ```
 
+Assignment tracking covers every field, not only UDPs, and applies to entities
+read back from the server too: a read-back entity sends the UDPs the read
+returned plus any you assigned, and an `Update` of it sends only those you
+assigned (see [Read, change, update](modifying-data.md#read-change-update)).
+
 An omitted UDP is untouched. Explicit `None` is serialized and requests a null
 clear for a nullable definition. Projection and `update_properties` lists may
 use Python `udp_snake_case`; normal property-name conversion emits camel case.

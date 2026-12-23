@@ -31,6 +31,7 @@ from ._exceptions import (
 from ._condition_builder import Condition
 from ._file_upload import build_upload_request, compute_checksum
 from ._serialization import from_dict, to_dict
+from ._specified_properties import assigned_properties, read_back_properties
 from .user_defined_properties import (
     UserDefinedProperty,
     build_user_defined_properties,
@@ -1799,10 +1800,21 @@ class FilamentClient:
     ) -> ValueOrErrorPublic_1[RequestId]:
         """Create, update, or delete entity data.
 
-        On an ``Update`` with ``update_properties`` set, an entity that was
-        read back from the server (rather than constructed by the caller) is
-        sent as its ``id`` plus the named properties only, since those are all
-        the backend writes. Entities the caller constructed are sent as given.
+        An entity the caller constructed is sent as given: its ``id``, the
+        constructor keyword arguments, and any field assigned afterwards.
+
+        An entity read back from the server is sent as ``id`` plus the
+        properties the read returned and any field assigned since; a property
+        the read withheld is never sent. On an ``Update``, a read-back entity
+        is narrowed further: without ``update_properties`` it is sent as
+        ``id`` plus the fields assigned since it was read (assigning ``None``
+        counts); with ``update_properties`` set it is sent as ``id`` plus
+        those of its properties that ``update_properties`` names for its type.
+
+        Mutating a field in place (``entity.tags.append(...)``) is not
+        detected: reassign the field for the change to be sent.
+        ``dataclasses.replace()`` returns a caller-built entity with every
+        field specified, so all of its fields are sent.
         """
         try:
             properties_by_type = (
@@ -1829,12 +1841,12 @@ class FilamentClient:
         data: dict[str, list[Optional[dict[str, Any]]]] = {}
         for type_name, entities in request.data.items():
             keep = _read_back_update_keys(type_name, update_properties)
+            udps = properties_by_type.get(type_name)
             data[type_name] = [
-                _narrow_read_back_update(
-                    entity,
-                    to_dict(entity, user_defined_properties=properties_by_type.get(type_name)),
-                    keep,
-                )
+                _update_body(entity, udps, keep)
+                if request.action == DataRequestAction.Update
+                and read_back_properties(entity) is not None
+                else to_dict(entity, user_defined_properties=udps)
                 for entity in entities
             ]
         request_dict["data"] = data
@@ -2485,31 +2497,49 @@ def _read_back_update_keys(
     return frozenset(keys)
 
 
-def _narrow_read_back_update(
+def _update_body(
     entity: EntityBase,
+    user_defined_properties: Optional[Mapping[str, UserDefinedProperty]],
+    keep: Optional[frozenset[str]],
+) -> Optional[dict[str, Any]]:
+    """Serialize a read-back entity for an Update.
+
+    Without ``update_properties`` (*keep* is ``None``) the body is ``id`` plus
+    the fields assigned since the entity was read. With it, the body is the
+    entity's generic serialization (what the read returned plus what was
+    assigned) limited to *keep*: naming a property in ``update_properties``
+    declares it changed, so a field mutated in place is still sent.
+    """
+    if keep is None:
+        return to_dict(
+            entity,
+            user_defined_properties=user_defined_properties,
+            properties=("id", *assigned_properties(entity)),
+        )
+    return _narrow_read_back_update(
+        to_dict(entity, user_defined_properties=user_defined_properties), keep,
+    )
+
+
+def _narrow_read_back_update(
     entity_dict: Optional[dict[str, Any]],
     keep: Optional[frozenset[str]],
 ) -> Optional[dict[str, Any]]:
-    """Limit an Update of a server-decoded entity to ``id`` + its update properties.
+    """Limit the Update body of a read-back entity to ``id`` + its update properties.
 
-    ``from_dict`` leaves ``specified_properties`` as ``None`` on every entity it
-    decodes, so ``to_dict`` sends every field when such an entity is written
-    back. The hub checks every property in the body, not only the ones named
-    in ``UpdateProperties``, and refuses the whole request when one of them
-    can never be written (e.g. the transient ``grantOrigin`` and
-    ``sourcePermissionId`` on ``PermissionEntity``), even when its value is
-    unchanged. The backend only writes ``UpdateProperties`` on an Update, so
-    those are exactly the properties such a body needs. Entities the caller
-    constructed already send only what they were given, and are untouched.
+    The hub judges every property named in the body, not only the ones in
+    ``UpdateProperties``, and refuses the whole request when the caller may
+    not write one of them (e.g. the transient ``grantOrigin`` and
+    ``sourcePermissionId`` on ``PermissionEntity``, or a property reserved for
+    another origin), even when its value is unchanged. The backend only
+    writes ``UpdateProperties`` on an Update, so those are exactly the
+    properties such a body needs. The caller decides which entities are
+    read back; entities the caller constructed are sent as given.
 
     *keep* is the result of :func:`_read_back_update_keys` for the entity's
     type; ``None`` leaves the body as it is.
     """
-    if (
-        entity_dict is None
-        or keep is None
-        or getattr(entity, "specified_properties", None) is not None
-    ):
+    if entity_dict is None or keep is None:
         return entity_dict
     return {
         key: value

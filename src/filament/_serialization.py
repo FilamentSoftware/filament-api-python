@@ -19,12 +19,13 @@ from collections.abc import Sequence as ABCSequence
 from dataclasses import MISSING, Field, fields, is_dataclass
 from enum import Enum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Mapping, Optional, TypeVar, Type, Union, get_origin, get_args
+from typing import TYPE_CHECKING, Any, Collection, Mapping, Optional, TypeVar, Type, Union, get_origin, get_args
 
 import uuid_utils
 
 from ._compression import decode_compressed_value, is_compressed_field
 from ._exceptions import CompressedPropertyError
+from ._specified_properties import SpecifiedPropertiesBase, mark_read_back
 from .types.generated.base.base import EntityBase
 
 if TYPE_CHECKING:
@@ -629,8 +630,14 @@ def to_dict(
     convert_uuid: bool = True,
     *,
     user_defined_properties: Optional[Mapping[str, UserDefinedProperty]] = None,
+    properties: Optional[Collection[str]] = None,
 ) -> Optional[dict[str, Any]]:
     """Convert a dataclass instance to a camelCase dict for the SignalR wire format.
+
+    Fields (and ``udp_*`` attributes) are limited to *data*'s
+    ``specified_properties`` when it has them.  *properties*, when given,
+    replaces ``specified_properties`` for *data* itself; nested values keep
+    using their own.
 
     Returns ``None`` if *data* is not a dataclass instance.
     """
@@ -642,7 +649,11 @@ def to_dict(
     dc_fields = fields(data)
 
     # Check for specified_properties filtering
-    specified_properties: Optional[list[str]] = getattr(data, "specified_properties", None)
+    specified_properties: Optional[Collection[str]] = (
+        properties
+        if properties is not None
+        else getattr(data, "specified_properties", None)
+    )
 
     result: dict[str, Any] = {}
     for f in dc_fields:
@@ -736,6 +747,11 @@ def from_dict(data: dict[str, Any], cls: Type[T]) -> Optional[T]:
     dc_fields = fields(concrete_cls)
 
     dataclass_data: dict[str, Any] = {}
+    # Python names of the keys this payload actually carried, in field order
+    # and then UDP order.  An entity serializes exactly these (plus whatever
+    # the caller assigns later), so a property the read withheld is never
+    # sent back as null.
+    read_names: list[str] = []
     for f in dc_fields:
         if f.metadata.get("ignore", False) or not f.init:
             continue
@@ -770,6 +786,7 @@ def from_dict(data: dict[str, Any], cls: Type[T]) -> Optional[T]:
                 value, owner=concrete_cls.__name__, field_name=f.name,
             )
         dataclass_data[f.name] = value
+        read_names.append(f.name)
 
     result: T = concrete_cls(**dataclass_data)
     if isinstance(result, EntityBase):
@@ -785,9 +802,9 @@ def from_dict(data: dict[str, Any], cls: Type[T]) -> Optional[T]:
             python_name = user_defined_python_name(key)
             if python_name is not None:
                 object.__setattr__(result, python_name, value)
-    # Clear specified_properties for deserialized entities so all fields serialize.
-    if hasattr(result, "specified_properties"):
-        object.__setattr__(result, "specified_properties", None)
+                read_names.append(python_name)
+    if isinstance(result, SpecifiedPropertiesBase):
+        mark_read_back(result, read_names)
     _populate_json_companion_fields(result, concrete_cls, hints)
     return result
 
