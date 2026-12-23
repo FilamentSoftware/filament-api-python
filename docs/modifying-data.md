@@ -112,14 +112,18 @@ find-then-delete flow.
 
 Why does sending a minimal entity work, when the dataclass has dozens of fields
 with defaults? Because every entity extends `SpecifiedPropertiesBase`, which
-records **exactly which keyword arguments you passed to the constructor**. The
-serializer then sends only those fields (plus `id`, which is always included so
-the server can identify the row).
+records **exactly which keyword arguments you passed to the constructor**, and
+every field you assign afterwards. The serializer then sends only those fields
+(plus `id`, which is always included so the server can identify the row).
 
 ```python
-UserEntity(id=existing_id, schedule_status=UserStatusEnum.Disabled)
+user = UserEntity(id=existing_id, schedule_status=UserStatusEnum.Disabled)
 # specified_properties == ["id", "schedule_status"]
 # → only id and scheduleStatus are serialized; every other field is omitted.
+
+user.preferred_name = None
+# specified_properties == ["id", "schedule_status", "preferred_name"]
+# → preferredName is now sent too, as null.
 ```
 
 This is what makes partial updates safe: a field you *don't* mention is left
@@ -134,6 +138,46 @@ Two practical consequences:
 - **To explicitly set a field to its default value** (e.g. set a string to `""`),
   you still pass it to the constructor — passing it is what marks it as
   specified.
+
+### Read, change, update
+
+An entity decoded from a read remembers which properties the read actually
+returned. Written back, it never sends a property the read withheld from you
+(as `null` or otherwise). On an `Update`, it is narrowed further, to `id` plus
+the fields you assigned since the read:
+
+```python
+result = await f.read_data(
+    ReadDataRequest(request=ReadDataTypeRequest(type_name="UserEntity", limit=1)),
+)
+user = result.data.data[0]
+user.schedule_status = UserStatusEnum.Disabled
+
+await f.modify_data(
+    ModifyDataRequest(
+        action=DataRequestAction.Update,
+        data={"UserEntity": [user]},
+    ),
+)
+# → sends only id and scheduleStatus
+```
+
+This matters because the backend judges a write by every property the body
+names, whatever its values: a body that echoes back a property you may not
+write (one reserved for an extension, or a transient field such as
+`PermissionEntity.grantOrigin`) is refused, even if you did not change it.
+
+- **Assigning `None` counts as a change** and is sent.
+- **With `update_properties` set**, a read-back entity is sent as `id` plus
+  those of its read or assigned properties that `update_properties` names for
+  its type. Naming a property there counts as declaring it changed.
+- **In-place mutation is not detected.** `user.tags.append(...)` does not mark
+  the field; reassign it (`user.tags = [*user.tags, new_tag]`) for the change
+  to be sent.
+- **`dataclasses.replace()`** rebuilds the entity from every field, so the
+  result counts as a caller-built entity with every field specified, and an
+  update of it sends all of them. Assign to the original (or a `copy.copy` of
+  it) instead.
 
 See [Finding Types](finding-types.md#the-base-class-hierarchy) for where
 `SpecifiedPropertiesBase` sits in the hierarchy.
