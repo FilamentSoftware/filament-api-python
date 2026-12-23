@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import base64
+import copy
+import dataclasses
 import datetime
 import json
 import logging
+import pickle
 from dataclasses import dataclass, field
 from typing import Any, Optional, Union
 
@@ -22,9 +25,10 @@ from filament._serialization import (
     snake_case_from_camel_case,
     to_dict,
 )
+from filament._specified_properties import assigned_properties, read_back_properties
 from filament._wire_formats import instant_from_wire, instant_to_wire
 from filament.types.conditions import DbConditionComparison
-from filament.types.generated.base.base import EntityBase
+from filament.types.generated.base.base import EntityBase, EntityConnection
 from filament.types.generated.entities.note_service import NoteEntity
 from filament.types.generated.entities.permissions_service import PermissionEntity
 from filament.types.generated.entities.scope_item_service import ScopeItemEntity
@@ -592,8 +596,8 @@ class TestEntityBaseRoundTrip:
         assert "updatedAt" not in result
         assert "updatedById" not in result
 
-    def test_from_dict_clears_specified_properties(self) -> None:
-        """Deserialized entities have specified_properties=None so all fields serialize."""
+    def test_from_dict_records_read_properties(self) -> None:
+        """A decoded entity serializes exactly the keys the read returned."""
         data = {
             "$type": "UserEntity",
             "id": str(uuid7()),
@@ -603,11 +607,18 @@ class TestEntityBaseRoundTrip:
         }
         restored = from_dict(data, EntityBase)
         assert restored is not None
-        assert getattr(restored, "specified_properties", "missing") is None
-        # Re-serializing should include all fields (no filtering)
+        assert restored.specified_properties == [
+            "id", "created_at", "given_name", "family_name",
+        ]
+        assert read_back_properties(restored) == frozenset(
+            {"id", "created_at", "given_name", "family_name"}
+        )
+        assert assigned_properties(restored) == ()
         reserialized = to_dict(restored)
         assert reserialized is not None
-        assert "createdAt" in reserialized
+        assert set(reserialized) == {
+            "$type", "id", "createdAt", "givenName", "familyName",
+        }
 
     def test_entity_base_type_dispatch(self) -> None:
         """to_dict writes $type; from_dict with EntityBase target uses it to restore
@@ -626,6 +637,149 @@ class TestEntityBaseRoundTrip:
         )
         assert restored.given_name == "Alice"
         assert restored.family_name == "Smith"
+
+
+class TestSpecifiedPropertiesTracking:
+    """Constructor kwargs, later assignments and read-back keys decide what is sent."""
+
+    @staticmethod
+    def _read_user(**extra: Any) -> UserEntity:
+        user = from_dict(
+            {"$type": "UserEntity", "id": str(uuid7()), "givenName": "Alice", **extra},
+            UserEntity,
+        )
+        assert isinstance(user, UserEntity)
+        return user
+
+    def test_post_construction_assignment_is_specified(self) -> None:
+        user = UserEntity(given_name="A")
+        user.family_name = "B"
+
+        result = to_dict(user)
+        assert result is not None
+        assert set(result) == {"$type", "id", "givenName", "familyName"}
+        assert result["familyName"] == "B"
+        assert assigned_properties(user) == ("family_name",)
+        assert read_back_properties(user) is None
+
+        user.family_name = None  # type: ignore[assignment]
+        result = to_dict(user)
+        assert result is not None
+        assert "familyName" in result
+        assert result["familyName"] is None
+        assert assigned_properties(user) == ("family_name",)
+
+    def test_init_assignments_are_not_tracked(self) -> None:
+        user = UserEntity(given_name="A", _user_defined_properties={"udp_x": 1})
+
+        assert assigned_properties(user) == ()
+        assert user.specified_properties == ["id", "given_name", "udp_x"]
+        assert "_filament_constructing" not in vars(user)
+
+    def test_specified_properties_assignment_is_not_tracked(self) -> None:
+        user = UserEntity(given_name="A")
+        user.specified_properties = ["id"]
+
+        assert assigned_properties(user) == ()
+        assert user.specified_properties == ["id"]
+
+    def test_read_back_assignment_extends_specified_properties(self) -> None:
+        user = self._read_user()
+        user.family_name = "Smith"
+
+        assert user.specified_properties == ["id", "given_name", "family_name"]
+        assert assigned_properties(user) == ("family_name",)
+        result = to_dict(user)
+        assert result is not None
+        assert set(result) == {"$type", "id", "givenName", "familyName"}
+
+    def test_read_back_does_not_send_withheld_properties(self) -> None:
+        # The read withheld every other field; none of them is sent as null.
+        result = to_dict(self._read_user())
+        assert result is not None
+        assert set(result) == {"$type", "id", "givenName"}
+
+    def test_from_dict_nested_entity_records_its_own_read_properties(self) -> None:
+        connection = from_dict(
+            {
+                "$type": "EntityConnection",
+                "id": str(uuid7()),
+                "fromEntity": {"$type": "UserEntity", "id": str(uuid7()), "givenName": "A"},
+            },
+            EntityConnection,
+        )
+        assert isinstance(connection, EntityConnection)
+        assert isinstance(connection.from_entity, UserEntity)
+        assert connection.specified_properties == ["id", "from_entity"]
+        assert connection.from_entity.specified_properties == ["id", "given_name"]
+
+        result = to_dict(connection)
+        assert result is not None
+        assert set(result) == {"$type", "id", "fromEntity"}
+        assert set(result["fromEntity"]) == {"$type", "id", "givenName"}
+
+    def test_companion_and_udp_decoding_not_counted_as_assignments(self) -> None:
+        image_json = json.dumps({
+            "success": True, "message": "", "errorCode": 0,
+            "url": "https://storage/read/1", "refreshable": True,
+        })
+        user = self._read_user(imageData=image_json, udpBudget=5)
+
+        assert user.image is not None
+        assert assigned_properties(user) == ()
+        assert user.specified_properties == ["id", "given_name", "image_data", "udp_budget"]
+        result = to_dict(user)
+        assert result is not None
+        assert "image" not in result
+        assert result["udpBudget"] == 5
+
+    def test_copy_and_pickle_preserve_tracking_without_sharing(self) -> None:
+        original = self._read_user()
+        original_specified = list(original.specified_properties or [])
+
+        shallow = copy.copy(original)
+        shallow.family_name = "Changed"
+        assert assigned_properties(shallow) == ("family_name",)
+        assert "family_name" in (shallow.specified_properties or [])
+        assert assigned_properties(original) == ()
+        assert original.specified_properties == original_specified
+
+        for clone in (copy.deepcopy(original), pickle.loads(pickle.dumps(original))):
+            assert read_back_properties(clone) == read_back_properties(original)
+            assert clone.specified_properties == original_specified
+            clone.middle_names = "M"
+            assert assigned_properties(clone) == ("middle_names",)
+
+    def test_copy_of_constructed_entity_tracks_assignments(self) -> None:
+        clone = copy.copy(UserEntity(given_name="A"))
+        clone.family_name = "B"
+
+        assert assigned_properties(clone) == ("family_name",)
+        assert read_back_properties(clone) is None
+
+    def test_replace_produces_fully_specified_entity(self) -> None:
+        original = self._read_user()
+        copy_ = dataclasses.replace(original, family_name="Smith")
+
+        assert read_back_properties(copy_) is None
+        assert assigned_properties(copy_) == ()
+        result = to_dict(copy_)
+        assert result is not None
+        assert "updatedAt" in result
+        assert result["familyName"] == "Smith"
+
+    def test_tracking_state_is_not_a_field(self) -> None:
+        user = self._read_user()
+        user.family_name = "S"
+        built = UserEntity(
+            id=user.id, created_at=user.created_at, updated_at=user.updated_at,
+            given_name="Alice", family_name="S",
+        )
+
+        names = {f.name for f in dataclasses.fields(user)}
+        assert not any(name.startswith("_filament") for name in names)
+        assert "_filament" not in repr(user)
+        assert user == built
 
 
 class TestJsonCompanionFields:
