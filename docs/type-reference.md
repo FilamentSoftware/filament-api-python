@@ -1553,6 +1553,14 @@ An entity that represents an organization.
 | `currency_id` | `UUID` | — | The default currency for this organization. All monetary values will be displayed in this currency unless overridden at a more specific level. |
 | `currency` | `Optional[CurrencyEntity]` | `None` | A helper method for setting the CurrencyId property. Pass in a CurrencyEntity type. |
 
+##### `OrganizationSettingsEntity`
+
+Organisation-wide settings: values that tune how the system behaves for the whole organisation. A singleton keyed on ``EntityBase.id`` of ``Guid.Empty``, following the convention ``ScheduleSettingsEntity`` and ``FileSettingsEntity`` already use: read the row with that id, and no other.
+
+| Field | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `skill_level_suggestion_threshold` | `float` | `0.9` | The threshold, greater than 0 and at most 1, at which the system suggests that a skill level is changed. Defaults to 0.9. |
+
 ##### `TaxCreditLocationEntity`
 
 A geographic or political location defined by its inclusion in a tax credit policy. This could be for Visual Effects tax rebates, research tax credits or any other form of tax credit that might apply to work produced.
