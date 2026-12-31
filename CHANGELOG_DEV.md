@@ -1,3 +1,10 @@
+## 0.9.2-dev.0.0.4 (2026-12-31 12:14)
+
+### Types
+
+#### OTHER
+- Added OrganizationSettingsEntity with the skill_level_suggestion_threshold setting
+
 ## 0.9.2-dev.0.0.3 (2026-12-23 12:12)
 
 ### Client
