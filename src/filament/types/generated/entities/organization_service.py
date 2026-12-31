@@ -14,6 +14,7 @@ from ..enums import ContactType, Industry
 
 __all__ = [
     "OrganizationEntity",
+    "OrganizationSettingsEntity",
     "TaxCreditLocationEntity",
     "OfficeLocationEntity",
     "OrganizationContactEntity",
@@ -37,6 +38,20 @@ class OrganizationEntity(Entity):
     industry: Industry = field(default=Industry.VisualEffects)
     currency_id: UUID = field(default_factory=lambda: UUID('00000000-0000-0000-0000-000000000000'))
     currency: Optional[CurrencyEntity] = field(default=None)
+
+
+@dataclass(kw_only=True)
+class OrganizationSettingsEntity(Entity):
+    """
+    Organisation-wide settings: values that tune how the system behaves for the whole organisation. A
+    singleton keyed on ``EntityBase.id`` of ``Guid.Empty``, following the convention
+    ``ScheduleSettingsEntity`` and ``FileSettingsEntity`` already use: read the row with that id, and
+    no other.
+    
+    :param skill_level_suggestion_threshold: The threshold, greater than 0 and at most 1, at which the system suggests that a skill level is changed.
+                                             Defaults to 0.9.
+    """
+    skill_level_suggestion_threshold: float = field(default=0.9)
 
 
 @dataclass(kw_only=True)
